@@ -24,6 +24,7 @@ import { AppBrand } from '@/components/AppBrand'
 import { ProfileButton } from '@/components/ProfileButton'
 import { ResizeHandle } from '@/components/ResizeHandle'
 import { MiniTaskCard } from '@/components/MiniTaskCard'
+import { forgetMotion, queueLand, queuePour } from '@/components/glass/bubbleMotion'
 import { AddStepDialog, DeleteMainTaskDialog, DeleteMiniTaskDialog } from '@/components/MiniTaskActionDialogs'
 import { SetTimeDialog } from '@/components/SetTimeDialog'
 import { MiniTaskDetailDialog } from '@/components/MiniTaskDetailDialog'
@@ -45,7 +46,7 @@ import { pickFreeColor } from '@/models/colors'
 import type { DraftTask } from '@/models/draftTask'
 import { upcomingDays } from '@/models/focus'
 import type { MainTaskInput } from '@/models/mainTaskInput'
-import { hourSlotOf, isInTaskBank } from '@/models/miniTask'
+import { hourSlotOf, isInTaskBank, type MiniTask } from '@/models/miniTask'
 import { templateFromMainTask } from '@/models/taskTemplate'
 import { parseDropId, TASK_BANK_DROP_ID } from './dropTargets'
 import { PROGRESS_LINK, ROUTES } from './routes'
@@ -92,7 +93,9 @@ export function OverviewView() {
   const draftColor = draft?.color
   const updateDraft = useCallback(
     (form: MainTaskFormDraft) =>
-      setDraft((current) => (current ? { color: current.color, name: form.name, steps: form.steps } : current)),
+      setDraft((current) =>
+        current ? { color: form.color ?? current.color, name: form.name, steps: form.steps } : current,
+      ),
     [],
   )
   const [detailMiniTaskId, setDetailMiniTaskId] = useState<string | null>(null)
@@ -159,6 +162,10 @@ export function OverviewView() {
   }, [miniTasks, pendingDelete])
   const [timeFor, setTimeFor] = useState<string | null>(null)
   const [overBank, setOverBank] = useState(false)
+  // The copy under the pointer while dragging, and the bubble that stays where it was dropped until the step
+  // moves (the API answers). Then the real card pours into its slot from there (`bubbleMotion`).
+  const overlayRef = useRef<HTMLDivElement>(null)
+  const [dropGhost, setDropGhost] = useState<{ miniTask: MiniTask; color: string; rect: DOMRect } | null>(null)
   const lastDragEndAt = useRef(0)
 
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }))
@@ -228,7 +235,10 @@ export function OverviewView() {
     [toggleDone, beforeToggle, miniTasks, announceDone],
   )
   // Bank and "Em foco" show only steps not done; done ones live in "Concluídas" (profile) and the gallery.
-  const openMiniTasks = useMemo(() => visibleMiniTasks.filter((miniTask) => !miniTask.done), [visibleMiniTasks])
+  const openMiniTasks = useMemo(
+    () => visibleMiniTasks.filter((miniTask) => !miniTask.done && miniTask.id !== dropGhost?.miniTask.id),
+    [visibleMiniTasks, dropGhost],
+  )
 
   function handleDragStart(event: DragStartEvent) {
     const miniTaskId = String(event.active.id)
@@ -253,8 +263,20 @@ export function OverviewView() {
     if (!target || !miniTask) return
     // Dropped back in the bank: it only moved inside the graph.
     if (target.kind === 'bank' && isInTaskBank(miniTask)) return
-    if (target.kind === 'bank') void unscheduleMiniTask(miniTaskId)
-    if (target.kind === 'day') void scheduleMiniTask(miniTaskId, target.date)
+    const from = overlayRef.current?.firstElementChild?.getBoundingClientRect()
+    const color = getMainTask(miniTask.mainTaskId)?.color
+    const hold = (action: Promise<unknown>, kind: 'pour' | 'land') => {
+      if (from && color) {
+        if (kind === 'pour') queuePour(miniTaskId, from)
+        else queueLand(miniTaskId)
+        setDropGhost({ miniTask, color, rect: from })
+      }
+      void action
+        .catch(() => forgetMotion(miniTaskId))
+        .finally(() => setDropGhost((ghost) => (ghost?.miniTask.id === miniTaskId ? null : ghost)))
+    }
+    if (target.kind === 'bank') hold(unscheduleMiniTask(miniTaskId), 'land')
+    if (target.kind === 'day') hold(scheduleMiniTask(miniTaskId, target.date), 'pour')
     if (target.kind === 'slot') {
       // Dropped in the slot where it already is: keep its exact time (13:23 stays 13:23).
       const sameSlot =
@@ -262,7 +284,7 @@ export function OverviewView() {
         miniTask.scheduledTime !== undefined &&
         hourSlotOf(miniTask.scheduledTime) === target.time
       // In another slot, it takes the hour of that slot (13:23 dropped in 14:00 becomes 14:00).
-      if (!sameSlot) void scheduleMiniTask(miniTaskId, target.date, target.time)
+      if (!sameSlot) hold(scheduleMiniTask(miniTaskId, target.date, target.time), 'pour')
     }
   }
 
@@ -348,6 +370,7 @@ export function OverviewView() {
         ) : (
           <DndContext
             sensors={sensors}
+            autoScroll={{ threshold: { x: 0, y: 0.2 } }}
             onDragStart={handleDragStart}
             onDragOver={handleDragOver}
             onDragEnd={handleDragEnd}
@@ -425,9 +448,21 @@ export function OverviewView() {
             </main>
             <DragOverlay dropAnimation={null}>
               {showOverlay && dragging && draggingColor && (
-                <MiniTaskCard miniTask={dragging} color={draggingColor} compact />
+                // The overlay has the size of the card that was picked up: the balloon sits in its middle.
+                <div ref={overlayRef} className="grid size-full place-items-center">
+                  <MiniTaskCard miniTask={dragging} color={draggingColor} compact follow />
+                </div>
               )}
             </DragOverlay>
+            {dropGhost && (
+              <div
+                aria-hidden
+                className="pointer-events-none fixed z-50"
+                style={{ left: dropGhost.rect.left, top: dropGhost.rect.top, width: dropGhost.rect.width }}
+              >
+                <MiniTaskCard miniTask={dropGhost.miniTask} color={dropGhost.color} compact docked={false} />
+              </div>
+            )}
           </DndContext>
         )}
 

@@ -11,6 +11,7 @@ import {
   type RefObject,
 } from 'react'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
+import { GLASS_FRAGMENT, GLASS_VERTEX } from './glass/glassShaders'
 import { Line, PerformanceMonitor } from '@react-three/drei'
 import {
   CanvasTexture,
@@ -330,137 +331,6 @@ interface DragState {
  * 1 draw, so each bubble draws 2 times with the same shader (`uPass`): first it multiplies, then it adds.
  * Only broad shapes in the reflections: small reflected shapes read as clutter.
  */
-const GLASS_VERTEX = /* glsl */ `
-uniform float uTime;
-uniform float uDistort;
-uniform float uSeed;
-varying vec3 vNormalView;
-varying vec3 vViewPosition;
-varying vec3 vLocal;
-// Only slow, low-frequency waves: the bubble breathes and changes shape a little, always rounded.
-vec3 ripple(vec3 point) {
-  vec3 p = normalize(point);
-  float wave = 0.6 * sin(p.x * 1.6 + uTime * 0.9 + uSeed) * cos(p.y * 1.3 - uTime * 0.7)
-    + 0.4 * sin(p.z * 1.4 + p.y * 1.2 + uTime * 0.6 + uSeed * 1.7);
-  return p * (1.0 + wave * uDistort * 0.35);
-}
-
-void main() {
-  vec3 displaced = ripple(position);
-  // Normal of the rippled surface, from 2 nearby points: keeps the rim smooth where the shape bulges.
-  vec3 helper = abs(normal.y) < 0.99 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
-  vec3 tangent = normalize(cross(normal, helper));
-  vec3 bitangent = normalize(cross(normal, tangent));
-  float offset = 0.01;
-  vec3 neighborA = ripple(position + tangent * offset);
-  vec3 neighborB = ripple(position + bitangent * offset);
-  vec3 rippledNormal = normalize(cross(neighborA - displaced, neighborB - displaced));
-  if (dot(rippledNormal, normal) < 0.0) rippledNormal = -rippledNormal;
-
-  vLocal = displaced;
-  vec4 viewPosition = modelViewMatrix * vec4(displaced, 1.0);
-  vViewPosition = -viewPosition.xyz;
-  vNormalView = normalize(normalMatrix * rippledNormal);
-  gl_Position = projectionMatrix * viewPosition;
-}
-`
-
-const GLASS_FRAGMENT = /* glsl */ `
-uniform float uPass;
-uniform float uFlowTime;
-uniform float uSeed;
-uniform float uDensity;
-uniform float uOpacity;
-uniform float uEdgeOpacity;
-uniform float uInnerGlow;
-uniform float uSaturation;
-uniform float uRimShine;
-uniform float uSoftHighlight;
-uniform float uSharpness;
-uniform float uGlint;
-uniform float uRimLight;
-uniform vec3 uColor;
-uniform vec3 uLight;
-uniform vec3 uDeep;
-uniform vec3 uBeam;
-uniform float uBeamAmount;
-varying vec3 vNormalView;
-varying vec3 vViewPosition;
-varying vec3 vLocal;
-
-vec3 saturated(vec3 color, float amount) {
-  float luma = dot(color, vec3(0.2126, 0.7152, 0.0722));
-  return clamp(mix(vec3(luma), color, amount), 0.0, 1.0);
-}
-
-// The colors here are linear. The screen blends display values, so each layer changes to display values first.
-vec3 toScreen(vec3 color) {
-  return linearToOutputTexel(vec4(clamp(color, 0.0, 1.0), 1.0)).rgb;
-}
-
-void main() {
-  vec3 normal = normalize(vNormalView);
-  vec3 view = normalize(vViewPosition);
-  float facing = clamp(dot(normal, view), 0.0, 1.0);
-  vec3 reflected = reflect(-view, normal);
-
-  // 3 tones that flow slowly into each other, a little lighter toward the top.
-  vec3 q = vLocal;
-  float flowA = 0.5 + 0.5 * sin(q.x * 1.8 + q.y * 1.2 + uFlowTime * 0.35 + uSeed);
-  float flowB = 0.5 + 0.5 * sin(q.y * 2.1 - q.z * 1.4 - uFlowTime * 0.28 + uSeed * 1.9);
-  vec3 tint = mix(uColor, uLight, smoothstep(0.35, 0.95, flowA));
-  tint = mix(tint, uDeep, smoothstep(0.45, 1.0, flowB) * 0.8);
-  tint = mix(tint, uLight, smoothstep(0.3, 1.0, normal.y) * 0.25);
-  tint = saturated(tint, uSaturation);
-
-  // Filter: light absorbed along the glass. Strong color in the thick middle, almost clear at the thin rim.
-  float thickness = 0.15 + pow(facing, 0.9);
-  vec3 filterColor = mix(vec3(1.0), tint, 1.0 - exp(-uDensity * thickness));
-
-  // Body. Light comes from the upper left, in front.
-  vec3 keyLight = normalize(vec3(-0.45, 0.6, 0.65));
-  float lit = dot(normal, keyLight);
-  float wrap = lit * 0.5 + 0.5;
-  // Denser glass has a deeper color. With no density the body is pale.
-  float depth = 1.0 - exp(-uDensity * 0.7);
-  vec3 body = mix(mix(tint, vec3(1.0), 0.45), tint, depth);
-  // The light that crossed the glass glows on the far side, inside the rim.
-  float glow = smoothstep(0.2, -0.55, lit) * smoothstep(0.02, 0.45, facing);
-  glow = clamp(glow * uInnerGlow, 0.0, 1.0);
-  // A deep tone inside the rim, where the glass turns away. Not where the glow is.
-  vec3 deepTone = saturated(mix(tint, uDeep, 0.7), uSaturation) * 0.8;
-  body = mix(body, deepTone, smoothstep(0.25, 0.9, 1.0 - facing) * 0.8 * depth * (1.0 - glow * 0.7));
-  vec3 glowTone = saturated(mix(tint, uLight, 0.55), uSaturation) * 1.25 + 0.07;
-  body = mix(body, glowTone, glow);
-  // Soft shade: a little lighter toward the light.
-  body *= 0.9 + 0.16 * wrap;
-  float bodyAlpha = mix(uEdgeOpacity, uOpacity, smoothstep(0.0, 0.65, facing));
-
-  // Reflections.
-  float fresnel = 0.02 + 0.98 * pow(1.0 - facing, 3.0);
-  float toward = max(dot(reflected, keyLight), 0.0);
-  float softbox = mix(pow(toward, 14.0), smoothstep(0.76, 0.9, toward), uSharpness);
-  float glint = pow(max(dot(reflected, normalize(vec3(-0.3, 0.5, 0.8))), 0.0), 140.0);
-  float rimLight = pow(max(dot(reflected, normalize(vec3(0.7, -0.25, 0.3))), 0.0), 5.0) * fresnel;
-  vec3 shineColor = mix(vec3(1.0), uLight, clamp(rimLight * 1.6, 0.0, 0.75));
-  float shine = fresnel * uRimShine + softbox * uSoftHighlight + glint * uGlint + rimLight * uRimLight;
-  // The broad highlight reflects the beam of light of the wall, so it gets a part of the beam color.
-  vec3 beamTint = mix(vec3(1.0), uBeam, clamp(uBeamAmount, 0.0, 1.0) * 0.55);
-  shineColor = mix(shineColor, beamTint, clamp(softbox * uSoftHighlight / max(shine, 0.001), 0.0, 1.0));
-  // Softer at the very silhouette, so the rim glows instead of drawing an outline.
-  shine *= 1.0 - smoothstep(0.9, 1.0, 1.0 - facing) * 0.6;
-  shine = clamp(shine, 0.0, 0.95);
-
-  // Share of what is behind that still shows: not covered by a reflection, not hidden by the body.
-  float through = (1.0 - shine) * (1.0 - bodyAlpha);
-  if (uPass < 0.5) {
-    gl_FragColor = vec4(toScreen(filterColor) * through, 1.0);
-  } else {
-    gl_FragColor = vec4(toScreen(shineColor) * shine + toScreen(body) * bodyAlpha * (1.0 - shine), 0.0);
-  }
-}
-`
-
 /**
  * Shader settings for the 2 draws of one bubble. They share all values but `uPass`,
  * so a change to one value changes the 2 draws.

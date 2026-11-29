@@ -1,0 +1,80 @@
+{
+  "version": 1,
+  "style": {
+    "look": "homepage"
+  },
+  "homeGlass": {
+    "density": 2.8,
+    "opacity": 1,
+    "edgeOpacity": 0.09,
+    "innerGlow": 1.5,
+    "saturation": 1.36,
+    "rimShine": 0.56,
+    "softHighlight": 0.3,
+    "sharpness": 0.38,
+    "glint": 0.38,
+    "rimLight": 0,
+    "ripple": 1,
+    "colorFlow": 1.8,
+    "beamStrength": 1.5,
+    "beamColor": "#ff7b00"
+  },
+  "shape": {
+    "capsule": 1,
+    "round": 8,
+    "irregular": 0,
+    "thickness": 1.5,
+    "stepWidth": 188,
+    "stepHeight": 80,
+    "taskWidth": 240,
+    "taskHeight": 92,
+    "dockedRound": 60
+  },
+  "color": {
+    "saturation": 0.8,
+    "depth": 0.2,
+    "innerGlow": 0.7,
+    "lightTone": 0.6,
+    "flow": 0.1
+  },
+  "light": {
+    "highlight": 0.15,
+    "sharpness": 0,
+    "glint": 0.45,
+    "rim": 1,
+    "rimWidth": 0.44
+  },
+  "glow": {
+    "strength": 0,
+    "size": 0,
+    "tint": 1
+  },
+  "motion": {
+    "breath": 0,
+    "breathSeconds": 12,
+    "ripple": 0
+  },
+  "tones": {
+    "hueShift": 0,
+    "lightHue": 4,
+    "lightLift": 0.15,
+    "deepHue": -1,
+    "deepDrop": 0,
+    "brightness": -0.12,
+    "pastel": 0.05
+  },
+  "text": {
+    "stepSize": 15.5,
+    "taskSize": 20.5,
+    "weight": 600,
+    "shadow": 0.4,
+    "color": "#ffffff"
+  },
+  "texture": {
+    "grain": 0
+  },
+  "performance": {
+    "idleFps": 16,
+    "resolution": 0.75
+  }
+}

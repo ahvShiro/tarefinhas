@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { BookmarkPlusIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { PALETTE } from '@/models/colors'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
@@ -27,6 +28,8 @@ function FieldError({ id, message }: { id: string; message?: string }) {
 export interface MainTaskFormDraft {
   name: string
   steps: StepField[]
+  /** The color picked in the form, if any. */
+  color?: string
 }
 
 interface MainTaskFormProps {
@@ -35,7 +38,7 @@ interface MainTaskFormProps {
   onDone: () => void
   /** Called on every change of the name or the steps (the draft in the bank follows it). */
   onDraftChange?: (draft: MainTaskFormDraft) => void
-  /** The color already shown for the task; it goes with the input so the task keeps it. */
+  /** The color already shown for the task (the draft in the bank). The person can pick another one. */
   color?: string
   className?: string
 }
@@ -53,13 +56,15 @@ export function MainTaskForm({ onSubmit, onDone, onDraftChange, color, className
   const [effort, setEffort] = useState<Effort>(DEFAULT_EFFORT)
   const [errors, setErrors] = useState<MainTaskInputErrors>({})
   const [submitting, setSubmitting] = useState(false)
+  // Without a pick (the dialog), the app picks a free color when it saves.
+  const [pickedColor, setPickedColor] = useState<string | undefined>(color)
   const { templates, save: saveTemplate, remove: removeTemplate } = useTaskTemplates()
   // Answer to "Salvar como modelo", shown for a moment under the buttons.
   const [templateNote, setTemplateNote] = useState<{ text: string; error: boolean } | null>(null)
 
   useEffect(() => {
-    onDraftChange?.({ name, steps })
-  }, [name, steps, onDraftChange])
+    onDraftChange?.({ name, steps, color: pickedColor })
+  }, [name, steps, pickedColor, onDraftChange])
 
   function applyTemplate(template: TaskTemplate) {
     setName(template.name)
@@ -99,7 +104,7 @@ export function MainTaskForm({ onSubmit, onDone, onDraftChange, color, className
         steps: steps.map((step) => step.text),
         deadlineDays,
         effort,
-        color,
+        color: pickedColor,
       })
       if (!result.ok) {
         setErrors(result.errors)
@@ -147,6 +152,28 @@ export function MainTaskForm({ onSubmit, onDone, onDraftChange, color, className
           <legend className="mb-1.5 text-sm font-medium">Passos</legend>
           <StepListEditor steps={steps} onChange={setSteps} invalid={Boolean(errors.steps)} />
           <FieldError id="main-task-steps-error" message={errors.steps} />
+        </fieldset>
+
+        <fieldset className="flex flex-col gap-1.5">
+          <legend className="mb-1.5 text-sm font-medium">Cor do balão</legend>
+          <div role="radiogroup" aria-label="Cor do balão" className="flex flex-wrap gap-1.5">
+            {PALETTE.map((option) => (
+              <button
+                key={option}
+                type="button"
+                role="radio"
+                aria-checked={pickedColor === option}
+                aria-label={`Cor ${option}`}
+                title={option}
+                onClick={() => setPickedColor(option)}
+                className="size-7 rounded-full ring-offset-2 ring-offset-background outline-none focus-visible:ring-2 focus-visible:ring-ring aria-checked:ring-2 aria-checked:ring-foreground"
+                style={{ backgroundColor: option }}
+              />
+            ))}
+          </div>
+          {pickedColor === undefined && (
+            <p className="text-xs text-muted-foreground">Sem escolher, o sistema usa uma cor que nenhuma tarefa usa.</p>
+          )}
         </fieldset>
 
         <fieldset className="flex flex-col gap-1.5">

@@ -3,6 +3,7 @@ import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
+import { balloonThemeAdmin } from './dev-server/balloonThemeAdmin.ts'
 import { bubbleThemeAdmin } from './dev-server/bubbleThemeAdmin.ts'
 import { taskPhotos } from './dev-server/taskPhotos.ts'
 
@@ -12,6 +13,7 @@ export default defineConfig({
     react(),
     tailwindcss(),
     bubbleThemeAdmin(),
+    balloonThemeAdmin(),
     taskPhotos(),
     VitePWA({
       registerType: 'autoUpdate',

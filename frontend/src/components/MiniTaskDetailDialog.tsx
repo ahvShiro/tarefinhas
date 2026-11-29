@@ -65,6 +65,7 @@ function MiniTaskDetail({
           miniTask={miniTask}
           color={mainTask.color}
           className="w-full"
+          plain
           onToggleDone={() => onToggleDone(miniTask.id)}
         />
         {miniTask.scheduledDate !== undefined && (
@@ -102,6 +103,7 @@ function MiniTaskDetail({
                   miniTask={sibling}
                   color={mainTask.color}
                   compact
+                  plain
                   onToggleDone={() => onToggleDone(sibling.id)}
                 />
               </li>

@@ -18,7 +18,7 @@ export function FocusSlot({ dropId, label, children, className, nowFraction }: F
     <div
       ref={setNodeRef}
       aria-label={label}
-      className={cn('relative flex min-h-10 flex-col gap-1 border-b p-1', isOver && 'bg-primary/10', className)}
+      className={cn('relative flex min-h-10 flex-col gap-px overflow-x-clip border-b', isOver && 'bg-primary/10', className)}
     >
       {nowFraction !== undefined && (
         <div

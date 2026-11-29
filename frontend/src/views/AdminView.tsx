@@ -1,13 +1,28 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { DndContext } from '@dnd-kit/core'
+import { useSearchParams } from 'react-router'
+import { BalloonThemePanel } from '@/components/BalloonThemePanel'
 import { BubbleThemePanel, type EditedLayout } from '@/components/BubbleThemePanel'
+import { FocusSlot } from '@/components/FocusSlot'
+import { MiniTaskCard } from '@/components/MiniTaskCard'
+import { TaskBalloon } from '@/components/TaskBalloon'
+import { BalloonThemeEditorProvider } from '@/controllers/BalloonThemeEditorProvider'
 import { BubbleThemeEditorProvider } from '@/controllers/BubbleThemeEditorProvider'
+import type { SaveStatus } from '@/controllers/bubbleThemeEditorContext'
 import { listenForPreviewReady, sendThemeToPreview } from '@/controllers/bubbleThemePreview'
+import { useBalloonThemeEditor } from '@/controllers/useBalloonThemeEditor'
 import { useBubbleThemeEditor } from '@/controllers/useBubbleThemeEditor'
+import { cn } from '@/lib/utils'
+import type { MiniTask } from '@/models/miniTask'
 import { ROUTES } from './routes'
 
-// Admin page of the homepage bubbles. Development only (/admin on the dev server).
-// Left: the real homepage in a frame of a fixed screen size, so the layout is the same as on that screen.
-// Right: the controls. "Salvar como padrão" writes src/config/bubble-theme.json in the project.
+// Admin page. Development only (/admin on the dev server). Two tabs (in the address: ?secao=baloes):
+// - "Bolhas da página inicial": the real homepage in a frame of a fixed screen size, and its controls.
+//   "Salvar como padrão" writes src/config/bubble-theme.json.
+// - "Balões do sistema": sample balloons of the bank and "Em foco", and their controls.
+//   "Salvar como padrão" writes src/config/balloon-theme.json.
+
+type AdminSection = 'bubbles' | 'balloons'
 
 const SCREENS: Record<EditedLayout, { label: string; width: number; height: number }> = {
   wide: { label: 'Desktop', width: 1440, height: 900 },
@@ -92,8 +107,16 @@ function Preview({ layout }: PreviewProps) {
   )
 }
 
-function SaveBar() {
-  const { dirty, saveStatus, save, discard } = useBubbleThemeEditor()
+interface SaveBarProps {
+  dirty: boolean
+  saveStatus: SaveStatus
+  save: () => Promise<void>
+  discard: () => void
+  /** The project file that "Salvar como padrão" writes. */
+  file: string
+}
+
+function SaveBar({ dirty, saveStatus, save, discard, file }: SaveBarProps) {
   const saving = saveStatus.state === 'saving'
 
   let status = dirty ? 'Alterações não salvas' : 'Igual ao padrão salvo'
@@ -131,8 +154,8 @@ function SaveBar() {
           <span className="text-red-700">Não salvou. {saveStatus.message}</span>
         ) : saveStatus.state === 'saved' && !dirty ? (
           <>
-            Gravado em <code className="font-mono text-[11px]">src/config/bubble-theme.json</code>. Para valer no site
-            publicado, faça o commit desse arquivo.
+            Gravado em <code className="font-mono text-[11px]">{file}</code>. Para valer no site publicado, faça o
+            commit desse arquivo.
           </>
         ) : (
           'As mudanças aparecem na prévia na hora. Só viram o padrão do site quando você salvar.'
@@ -142,17 +165,40 @@ function SaveBar() {
   )
 }
 
-function AdminScreen() {
-  const [layout, setLayout] = useState<EditedLayout>('wide')
+const SECTION_TABS: { key: AdminSection; label: string }[] = [
+  { key: 'bubbles', label: 'Bolhas da página inicial' },
+  { key: 'balloons', label: 'Balões do sistema' },
+]
 
-  useEffect(() => {
-    const previous = document.title
-    document.title = 'Admin das bolhas · Tarefinhas'
-    return () => {
-      document.title = previous
-    }
-  }, [])
+function SectionTabs({ section, onChange }: { section: AdminSection; onChange: (next: AdminSection) => void }) {
+  return (
+    <div role="group" aria-label="O que ajustar" className="flex gap-1 rounded-full bg-ink/[0.08] p-1">
+      {SECTION_TABS.map((tab) => (
+        <button
+          key={tab.key}
+          type="button"
+          aria-pressed={section === tab.key}
+          onClick={() => onChange(tab.key)}
+          className="h-8 rounded-full px-4 text-[13px] font-medium text-ink/65 transition-colors hover:text-ink focus-visible:ring-3 focus-visible:ring-brand/30 focus-visible:outline-none aria-pressed:bg-white aria-pressed:text-ink aria-pressed:shadow-[0_1px_2px_rgb(31_28_51/0.1)]"
+        >
+          {tab.label}
+        </button>
+      ))}
+    </div>
+  )
+}
 
+interface ScreenProps {
+  title: string
+  tabs: ReactNode
+  tools?: ReactNode
+  preview: ReactNode
+  controls: ReactNode
+  controlsLabel: string
+}
+
+/** Layout of each tab: preview on the left, controls on the right. */
+function AdminLayout({ title, tabs, tools, preview, controls, controlsLabel }: ScreenProps) {
   return (
     <div className="flex h-dvh flex-col bg-[#e9e7f2] text-ink lg:flex-row">
       <main className="flex h-[46dvh] min-h-0 shrink-0 flex-col p-4 sm:p-6 lg:h-auto lg:flex-1 lg:shrink">
@@ -161,42 +207,263 @@ function AdminScreen() {
             <p translate="no" className="font-display text-[20px] leading-none font-semibold tracking-[-0.02em]">
               tarefinhas
             </p>
-            <h1 className="mt-1 text-[13px] text-ink/60">Admin das bolhas da página inicial</h1>
+            <h1 className="mt-1 text-[13px] text-ink/60">{title}</h1>
           </div>
-          <div role="group" aria-label="Tela da prévia" className="flex gap-1 rounded-full bg-ink/[0.08] p-1">
-            {(Object.keys(SCREENS) as EditedLayout[]).map((key) => (
-              <button
-                key={key}
-                type="button"
-                aria-pressed={layout === key}
-                onClick={() => setLayout(key)}
-                className="h-8 rounded-full px-4 text-[13px] font-medium text-ink/65 transition-colors hover:text-ink focus-visible:ring-3 focus-visible:ring-brand/30 focus-visible:outline-none aria-pressed:bg-white aria-pressed:text-ink aria-pressed:shadow-[0_1px_2px_rgb(31_28_51/0.1)]"
-              >
-                {SCREENS[key].label}
-              </button>
-            ))}
+          <div className="flex flex-wrap items-center gap-2">
+            {tabs}
+            {tools}
           </div>
         </header>
-        <Preview layout={layout} />
+        {preview}
       </main>
 
       <aside
-        aria-label="Controles das bolhas"
+        aria-label={controlsLabel}
         className="flex min-h-0 flex-1 flex-col border-t border-ink/10 bg-canvas lg:w-[380px] lg:flex-none lg:border-t-0 lg:border-l"
       >
-        <SaveBar />
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
-          <BubbleThemePanel layout={layout} />
-        </div>
+        {controls}
       </aside>
     </div>
   )
 }
 
+function BubblesScreen({ tabs }: { tabs: ReactNode }) {
+  const [layout, setLayout] = useState<EditedLayout>('wide')
+  const editor = useBubbleThemeEditor()
+  return (
+    <AdminLayout
+      title="Admin das bolhas da página inicial"
+      tabs={tabs}
+      tools={
+        <div role="group" aria-label="Tela da prévia" className="flex gap-1 rounded-full bg-ink/[0.08] p-1">
+          {(Object.keys(SCREENS) as EditedLayout[]).map((key) => (
+            <button
+              key={key}
+              type="button"
+              aria-pressed={layout === key}
+              onClick={() => setLayout(key)}
+              className="h-8 rounded-full px-4 text-[13px] font-medium text-ink/65 transition-colors hover:text-ink focus-visible:ring-3 focus-visible:ring-brand/30 focus-visible:outline-none aria-pressed:bg-white aria-pressed:text-ink aria-pressed:shadow-[0_1px_2px_rgb(31_28_51/0.1)]"
+            >
+              {SCREENS[key].label}
+            </button>
+          ))}
+        </div>
+      }
+      preview={<Preview layout={layout} />}
+      controlsLabel="Controles das bolhas"
+      controls={
+        <>
+          <SaveBar {...editor} file="src/config/bubble-theme.json" />
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+            <BubbleThemePanel layout={layout} />
+          </div>
+        </>
+      }
+    />
+  )
+}
+
+const now = new Date().toISOString()
+function sampleStep(id: string, text: string, scheduled = false): MiniTask {
+  return {
+    id: `admin-${id}`,
+    mainTaskId: 'admin',
+    text,
+    position: 1,
+    done: false,
+    inProgress: false,
+    createdAt: now,
+    scheduledDate: scheduled ? '2026-01-01' : undefined,
+  }
+}
+
+const SAMPLE_GROUPS = [
+  {
+    name: 'Ir ao mercado',
+    color: '#a855f7',
+    at: { x: 32, y: 36 },
+    steps: [
+      { id: 'm1', text: 'Comprar morango e banana para vitaminas', x: 16, y: 13 },
+      { id: 'm2', text: 'Ver o preço do kiwi', x: 54, y: 13 },
+      { id: 'm3', text: 'Passar na farmácia', x: 17, y: 62 },
+    ],
+  },
+  {
+    name: 'Pintar o quarto',
+    color: '#f97316',
+    at: { x: 70, y: 60 },
+    steps: [
+      { id: 'p1', text: 'Lixar a parede', x: 52, y: 87 },
+      { id: 'p2', text: 'Comprar tinta', x: 86, y: 86 },
+    ],
+  },
+  { name: 'Estudar para a prova', color: '#06b6d4', at: { x: 80, y: 22 }, steps: [] },
+]
+
+const SAMPLE_SLOTS = [
+  { hour: '09:00', step: sampleStep('f1', 'Lixar a parede', true), color: '#f97316' },
+  { hour: '10:00', step: null, color: '' },
+  { hour: '11:00', step: sampleStep('f2', 'Ver o preço do kiwi', true), color: '#a855f7' },
+  { hour: '12:00', step: null, color: '' },
+]
+
+// The sample is laid out at this size and scaled to fit, like the homepage preview.
+const SAMPLE_STAGE = { width: 1180, height: 620 }
+
+/** Sample balloons, as in the bank and in "Em foco", in the light or the dark theme of the app. */
+function BalloonsPreview({ dark }: { dark: boolean }) {
+  const area = useRef<HTMLDivElement>(null)
+  const [scale, setScale] = useState(0)
+  useEffect(() => {
+    const element = area.current
+    if (!element) return
+    const observer = new ResizeObserver(([entry]) => {
+      const { width, height } = entry.contentRect
+      setScale(Math.min(width / SAMPLE_STAGE.width, height / SAMPLE_STAGE.height, 1))
+    })
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [])
+
+  return (
+    <DndContext>
+      <div ref={area} className="relative min-h-0 flex-1">
+      <div
+        className={cn(
+          'absolute top-1/2 left-1/2 flex origin-center gap-4 overflow-hidden rounded-[14px] bg-background p-4 text-foreground ring-1 ring-ink/10',
+          dark && 'dark',
+        )}
+        style={{
+          width: SAMPLE_STAGE.width,
+          height: SAMPLE_STAGE.height,
+          transform: `translate(-50%, -50%) scale(${scale})`,
+          visibility: scale > 0 ? 'visible' : 'hidden',
+        }}
+      >
+        <div className="w-64 shrink-0 self-start overflow-hidden rounded-xl border bg-card">
+          <p className="border-b px-3 py-1.5 text-sm font-medium">Em foco</p>
+          {SAMPLE_SLOTS.map((slot) => (
+            <div key={slot.hour} className="grid grid-cols-[3rem_1fr]">
+              <span className="border-b px-2 py-2 text-[11px] text-muted-foreground">{slot.hour}</span>
+              <FocusSlot dropId={`admin-${slot.hour}`} label={slot.hour} className="border-l">
+                {slot.step && <MiniTaskCard miniTask={slot.step} color={slot.color} compact />}
+              </FocusSlot>
+            </div>
+          ))}
+        </div>
+        <div className="relative min-h-0 min-w-0 flex-1 overflow-hidden rounded-xl border bg-[radial-gradient(circle,#91919a_1px,transparent_1px)] bg-size-[20px_20px]">
+          <svg className="pointer-events-none absolute inset-0 size-full" aria-hidden>
+            {SAMPLE_GROUPS.flatMap((group) =>
+              group.steps.map((item) => (
+                <line
+                  key={item.id}
+                  x1={`${group.at.x}%`}
+                  y1={`${group.at.y}%`}
+                  x2={`${item.x}%`}
+                  y2={`${item.y}%`}
+                  stroke={group.color}
+                  strokeWidth={1.5}
+                />
+              )),
+            )}
+          </svg>
+          {SAMPLE_GROUPS.map((group) => (
+            <div key={group.name}>
+              <div
+                className="absolute h-24 w-60 -translate-x-1/2 -translate-y-1/2 text-white"
+                style={{ left: `${group.at.x}%`, top: `${group.at.y}%` }}
+              >
+                <TaskBalloon
+                  name={group.name}
+                  color={group.color}
+                  seedKey={`admin-${group.name}`}
+                  menu={<span className="grid size-8 place-content-center text-foreground/70">⋯</span>}
+                />
+              </div>
+              {group.steps.map((item) => (
+                <div
+                  key={item.id}
+                  className="absolute -translate-x-1/2 -translate-y-1/2"
+                  style={{ left: `${item.x}%`, top: `${item.y}%` }}
+                >
+                  <MiniTaskCard miniTask={sampleStep(item.id, item.text)} color={group.color} />
+                </div>
+              ))}
+            </div>
+          ))}
+        </div>
+      </div>
+      </div>
+    </DndContext>
+  )
+}
+
+function BalloonsScreen({ tabs }: { tabs: ReactNode }) {
+  const [dark, setDark] = useState(false)
+  const editor = useBalloonThemeEditor()
+  return (
+    <AdminLayout
+      title="Admin dos balões do banco e do “Em foco”"
+      tabs={tabs}
+      tools={
+        <div role="group" aria-label="Tema da prévia" className="flex gap-1 rounded-full bg-ink/[0.08] p-1">
+          {[
+            { key: false, label: 'Claro' },
+            { key: true, label: 'Escuro' },
+          ].map((option) => (
+            <button
+              key={option.label}
+              type="button"
+              aria-pressed={dark === option.key}
+              onClick={() => setDark(option.key)}
+              className="h-8 rounded-full px-4 text-[13px] font-medium text-ink/65 transition-colors hover:text-ink focus-visible:ring-3 focus-visible:ring-brand/30 focus-visible:outline-none aria-pressed:bg-white aria-pressed:text-ink aria-pressed:shadow-[0_1px_2px_rgb(31_28_51/0.1)]"
+            >
+              {option.label}
+            </button>
+          ))}
+        </div>
+      }
+      preview={<BalloonsPreview dark={dark} />}
+      controlsLabel="Controles dos balões"
+      controls={
+        <>
+          <SaveBar {...editor} file="src/config/balloon-theme.json" />
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+            <BalloonThemePanel />
+          </div>
+        </>
+      }
+    />
+  )
+}
+
+function AdminScreen() {
+  const [params, setParams] = useSearchParams()
+  const section: AdminSection = params.get('secao') === 'baloes' ? 'balloons' : 'bubbles'
+  const tabs = (
+    <SectionTabs
+      section={section}
+      onChange={(next) => setParams(next === 'balloons' ? { secao: 'baloes' } : {}, { replace: true })}
+    />
+  )
+
+  useEffect(() => {
+    const previous = document.title
+    document.title = section === 'balloons' ? 'Admin dos balões · Tarefinhas' : 'Admin das bolhas · Tarefinhas'
+    return () => {
+      document.title = previous
+    }
+  }, [section])
+
+  return section === 'balloons' ? <BalloonsScreen tabs={tabs} /> : <BubblesScreen tabs={tabs} />
+}
+
 export function AdminView() {
   return (
     <BubbleThemeEditorProvider>
-      <AdminScreen />
+      <BalloonThemeEditorProvider>
+        <AdminScreen />
+      </BalloonThemeEditorProvider>
     </BubbleThemeEditorProvider>
   )
 }

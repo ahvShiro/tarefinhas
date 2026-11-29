@@ -313,3 +313,34 @@ html[data-bubble-pointer='drag'] {
     animation: none;
   }
 }
+
+/* Text over the glass bubbles of the app (bank and "Em foco"): white with a soft shadow, as on the homepage. */
+.bubble-text {
+  color: var(--balloon-text-color, #ffffff);
+  font-weight: var(--balloon-text-weight, 600);
+  line-height: 1.2;
+  text-shadow:
+    0 1px 2px rgb(15 12 40 / calc(0.35 * var(--balloon-text-shadow, 1))),
+    0 2px 10px rgb(15 12 40 / calc(0.25 * var(--balloon-text-shadow, 1)));
+}
+
+/* Simple breath of the balloons of the app (GlassBubble). Amount and seconds come from the balloon theme. */
+@keyframes balloon-breathe {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(calc(1 + var(--breath, 0.025)));
+  }
+}
+
+.balloon-breathe {
+  animation: balloon-breathe var(--breath-seconds, 4s) ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .balloon-breathe {
+    animation: none;
+  }
+}

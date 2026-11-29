@@ -13,7 +13,7 @@ import {
 } from 'd3-force'
 
 // Physics of the task bank, after the Obsidian graph. Distances are in flow units (1 = 1 px at zoom 1).
-const LINK_DISTANCE = 250 // a miniTask rests about this far from its MainTask, center to center
+const LINK_DISTANCE = 230 // a miniTask rests about this far from its MainTask, center to center
 const LINK_STRENGTH = 0.6
 const CHARGE = -600 // every miniTask pushes the others away
 const CHARGE_REACH = 800 // ...but only up to this distance, so far groups do not drift away forever

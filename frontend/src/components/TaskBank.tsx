@@ -16,8 +16,11 @@ import {
 import '@xyflow/react/dist/style.css'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { useBalloonTheme } from '@/controllers/balloonThemeStore'
 import { cn } from '@/lib/utils'
+import type { BalloonShape } from '@/models/balloonTheme'
 import { matchBank } from '@/models/bankSearch'
+import { TaskBalloon } from './TaskBalloon'
 import { DRAFT_ID, draftAsTasks, type DraftTask } from '@/models/draftTask'
 import { downloadBlob, textFile } from '@/lib/download'
 import { bankAsText, bankFileName } from '@/models/exportTasks'
@@ -56,11 +59,9 @@ type MainTaskNode = Node<MainTaskNodeData, 'mainTask'>
 type BankNode = MiniTaskNode | MainTaskNode | Node<{ name: string; color: string }, 'draftMain'> | Node<{ text: string; color: string }, 'draftStep'>
 
 // Collision radius: half the card width plus a margin, so cards never overlap.
-const MINI_TASK_RADIUS = 100 // `w-44` card: 176 px
-const MAIN_TASK_RADIUS = 135 // `w-60` card: 240 px
-
-function radiusOf(node: BankGraphNode) {
-  return node.kind === 'mainTask' ? MAIN_TASK_RADIUS : MINI_TASK_RADIUS
+// Collision radius: half the balloon width (from the balloon theme) plus a margin, so balloons never overlap.
+function radiusOf(node: BankGraphNode, shape: BalloonShape) {
+  return node.kind === 'mainTask' ? shape.taskWidth / 2 + 20 : shape.stepWidth / 2 + 14
 }
 
 // Both handles sit at the card center, so a link goes from center to center, as in the Obsidian graph.
@@ -99,19 +100,23 @@ function MainTaskNodeView({ id, data }: NodeProps<MainTaskNode>) {
         {...listeners}
         aria-label={`Tarefa: ${data.mainTask.name}`}
         className={cn(
-          'nodrag nopan pointer-events-auto relative w-60 cursor-grab touch-none rounded-xl border-2 px-10 py-3 text-center font-heading text-base font-semibold break-words shadow-md outline-none transition-opacity duration-200',
+          'nodrag nopan pointer-events-auto relative cursor-grab touch-none text-white outline-none transition-opacity duration-200',
           data.dimmed && 'opacity-20',
         )}
-        style={{ borderColor: data.color, backgroundColor: `color-mix(in srgb, ${data.color} 30%, var(--card))` }}
       >
-        {data.mainTask.name}
-        <div className="absolute top-1/2 right-1.5 -translate-y-1/2 cursor-default">
-          <MainTaskMenu
-            mainTaskId={data.mainTask.id}
-            mainTaskName={data.mainTask.name}
-            hasStepsToSend={data.hasStepsToSend}
-          />
-        </div>
+        {/* The task is the big balloon; its steps are the small ones around it. */}
+        <TaskBalloon
+          name={data.mainTask.name}
+          color={data.color}
+          seedKey={data.mainTask.id}
+          menu={
+            <MainTaskMenu
+              mainTaskId={data.mainTask.id}
+              mainTaskName={data.mainTask.name}
+              hasStepsToSend={data.hasStepsToSend}
+            />
+          }
+        />
       </div>
       <Handle type="source" position={Position.Right} isConnectable={false} style={centerHandle} />
     </>
@@ -123,13 +128,20 @@ type DraftStepNode = Node<{ text: string; color: string }, 'draftStep'>
 
 /** The task being written in the side panel: dashed and "breathing", it takes shape while the person types. */
 function DraftMainNodeView({ data }: NodeProps<DraftMainNode>) {
+  const theme = useBalloonTheme()
   return (
     <>
       <Handle type="target" position={Position.Left} isConnectable={false} style={centerHandle} />
       <div
         aria-label={`Rascunho da tarefa: ${data.name}`}
-        className="draft-breathe pointer-events-none w-60 rounded-xl border-2 border-dashed px-4 py-3 text-center font-heading text-base font-semibold break-words shadow-md"
-        style={{ borderColor: data.color, backgroundColor: `color-mix(in srgb, ${data.color} 30%, var(--card))` }}
+        className="draft-breathe pointer-events-none grid place-content-center rounded-full border-2 border-dashed px-11 text-center font-heading leading-tight font-semibold break-words shadow-md"
+        style={{
+          width: theme.shape.taskWidth,
+          height: theme.shape.taskHeight,
+          fontSize: theme.text.taskSize,
+          borderColor: data.color,
+          backgroundColor: `color-mix(in srgb, ${data.color} 30%, var(--card))`,
+        }}
       >
         {data.name}
       </div>
@@ -140,12 +152,19 @@ function DraftMainNodeView({ data }: NodeProps<DraftMainNode>) {
 
 /** A step of the draft: pops in when the person starts writing it. */
 function DraftStepNodeView({ data }: NodeProps<DraftStepNode>) {
+  const theme = useBalloonTheme()
   return (
     <>
       <Handle type="target" position={Position.Left} isConnectable={false} style={centerHandle} />
       <div
-        className="pointer-events-none w-44 rounded-lg border-2 border-dashed px-3 py-2 text-sm break-words shadow-sm animate-in fade-in-0 zoom-in-50 duration-300 motion-reduce:animate-none"
-        style={{ borderColor: data.color, backgroundColor: `color-mix(in srgb, ${data.color} 12%, var(--card))` }}
+        className="pointer-events-none grid place-content-center rounded-full border-2 border-dashed px-7 text-center break-words shadow-sm animate-in fade-in-0 zoom-in-50 duration-300 motion-reduce:animate-none"
+        style={{
+          width: theme.shape.stepWidth,
+          height: theme.shape.stepHeight,
+          fontSize: theme.text.stepSize,
+          borderColor: data.color,
+          backgroundColor: `color-mix(in srgb, ${data.color} 12%, var(--card))`,
+        }}
       >
         {data.text}
       </div>
@@ -206,9 +225,13 @@ function TaskBankGraph({
     const preview = draftAsTasks(draft)
     return buildBankGraph([...mainTasks, preview.mainTask], [...miniTasks, ...preview.miniTasks], DRAFT_ID)
   }, [mainTasks, miniTasks, draft])
+  const balloonShape = useBalloonTheme().shape
   const shape = useMemo(
-    () => ({ nodes: graph.nodes.map((node) => ({ id: node.id, radius: radiusOf(node) })), links: graph.links }),
-    [graph],
+    () => ({
+      nodes: graph.nodes.map((node) => ({ id: node.id, radius: radiusOf(node, balloonShape) })),
+      links: graph.links,
+    }),
+    [graph, balloonShape],
   )
 
   // The camera fits the graph once, when it first settles. Later the user's pan and zoom stay.
