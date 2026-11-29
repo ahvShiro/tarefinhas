@@ -124,6 +124,11 @@ const GROUPS: Group[] = [
       { key: 'breath', label: 'Respiro', hint: 'Quanto o balão cresce e volta. 0 deixa parado.' },
       { key: 'breathSeconds', label: 'Tempo de um respiro (segundos)' },
       { key: 'ripple', label: 'Ondulação', hint: 'Ondas na superfície. 0 é um balão firme.', softOnly: true },
+      {
+        key: 'flowVariety',
+        label: 'Ritmo próprio das cores',
+        hint: 'Cada balão com a sua velocidade no fluxo das cores, para não andarem juntos. 0 deixa todos iguais.',
+      },
     ],
   },
   {
@@ -135,6 +140,7 @@ const GROUPS: Group[] = [
       { key: 'taskSize', label: 'Tamanho na tarefa (pixels)' },
       { key: 'weight', label: 'Peso das letras', hint: '400 é normal. 800 é extranegrito.' },
       { key: 'shadow', label: 'Sombra do texto', hint: 'Ajuda a ler sobre partes claras. 0 desliga.' },
+      { key: 'veil', label: 'Véu atrás do texto', hint: 'Escurece de leve só atrás do texto, para ler em balões claros. 0 desliga.' },
     ],
   },
   {
@@ -201,10 +207,42 @@ const HOME_MOTION_CONTROLS: { key: keyof BalloonHomeGlassNumbers; label: string;
   { key: 'colorFlow', label: 'Fluxo das cores', hint: '1 é o padrão das bolhas. 0 para.' },
 ]
 
+type HomeControl = { key: keyof BalloonHomeGlassNumbers; label: string; hint?: string }
+
+// Settings only of the balloons (not in the homepage admin), next to the homepage control they go with.
+const BALLOON_ONLY_AFTER: Partial<Record<string, HomeControl[]>> = {
+  innerGlow: [
+    {
+      key: 'centerBrightness',
+      label: 'Claridade do miolo',
+      hint: '1 é como na página inicial. Abaixo de 1 o meio do balão fica mais fundo; acima, mais claro. A borda não muda.',
+    },
+  ],
+  rimShine: [
+    {
+      key: 'rimWidth',
+      label: 'Largura da borda brilhante',
+      hint: '1 é como na página inicial (o brilho entra no balão). 0 é uma linha fina só na beirada.',
+    },
+    { key: 'rimTint', label: 'Cor da borda brilhante', hint: '0 é branco. 1 é a cor da tarefa.' },
+  ],
+}
+
+const LIGHT_ANGLE_CONTROL: HomeControl = {
+  key: 'lightAngle',
+  label: 'Direção da luz (graus)',
+  hint: '0 é de cima à esquerda, como na página inicial. 90 vem de cima à direita; -90, de baixo à esquerda.',
+}
+
+/** The homepage controls with the balloon-only ones after the one they go with. */
+function withBalloonOnly(controls: GlassControl[]): HomeControl[] {
+  return controls.flatMap((control) => [control, ...(BALLOON_ONLY_AFTER[control.key] ?? [])])
+}
+
 /** The homepage glass controls (same as the homepage bubbles admin), with values of the balloons. */
 function HomeGlassSections() {
   const { draft, change } = useBalloonThemeEditor()
-  const slider = (control: { key: keyof BalloonHomeGlassNumbers; label: string; hint?: string }) => (
+  const slider = (control: HomeControl) => (
     <SliderField
       key={control.key}
       label={control.label}
@@ -214,14 +252,15 @@ function HomeGlassSections() {
       onChange={(value) => change((theme) => ({ ...theme, homeGlass: { ...theme.homeGlass, [control.key]: value } }))}
     />
   )
-  const glassSlider = (control: GlassControl) => slider(control)
   return (
     <>
       <Section title="Vidro" defaultOpen>
-        <div className="px-5 pb-3">{GLASS_CONTROLS.map(glassSlider)}</div>
+        <div className="px-5 pb-3">{withBalloonOnly(GLASS_CONTROLS).map(slider)}</div>
       </Section>
       <Section title="Reflexos" defaultOpen>
-        <div className="px-5 pb-3">{REFLECTION_CONTROLS.map(glassSlider)}</div>
+        <div className="px-5 pb-3">{withBalloonOnly(REFLECTION_CONTROLS).map(slider)}
+          {slider(LIGHT_ANGLE_CONTROL)}
+        </div>
       </Section>
       <Section title="Movimento do vidro">
         <div className="px-5 pb-3">{HOME_MOTION_CONTROLS.map(slider)}</div>

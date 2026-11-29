@@ -9,7 +9,7 @@
     "edgeOpacity": 0.09,
     "innerGlow": 1.5,
     "saturation": 1.36,
-    "rimShine": 0.56,
+    "rimShine": 1.5,
     "softHighlight": 0.3,
     "sharpness": 0.38,
     "glint": 0.38,
@@ -17,6 +17,10 @@
     "ripple": 1,
     "colorFlow": 1.8,
     "beamStrength": 1.5,
+    "centerBrightness": 1,
+    "rimWidth": 1,
+    "rimTint": 0,
+    "lightAngle": 0,
     "beamColor": "#ff7b00"
   },
   "shape": {
@@ -31,11 +35,11 @@
     "dockedRound": 60
   },
   "color": {
-    "saturation": 0.8,
+    "saturation": 1.15,
     "depth": 0.2,
     "innerGlow": 0.7,
-    "lightTone": 0.6,
-    "flow": 0.1
+    "lightTone": 0.65,
+    "flow": 1.35
   },
   "light": {
     "highlight": 0.15,
@@ -52,12 +56,13 @@
   "motion": {
     "breath": 0,
     "breathSeconds": 12,
-    "ripple": 0
+    "ripple": 0,
+    "flowVariety": 0.6
   },
   "tones": {
     "hueShift": 0,
     "lightHue": 4,
-    "lightLift": 0.15,
+    "lightLift": 0.22,
     "deepHue": -1,
     "deepDrop": 0,
     "brightness": -0.12,
@@ -68,6 +73,7 @@
     "taskSize": 20.5,
     "weight": 600,
     "shadow": 0.4,
+    "veil": 0,
     "color": "#ffffff"
   },
   "texture": {

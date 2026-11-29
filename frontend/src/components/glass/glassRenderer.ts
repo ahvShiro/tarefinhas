@@ -118,6 +118,11 @@ const uniforms = {
   uRimLight: { value: homeGlass.rimLight },
   uBeam: { value: new Color(DEFAULT_BUBBLE_THEME.backdrop.beamColor) },
   uBeamAmount: { value: DEFAULT_BUBBLE_THEME.backdrop.beamStrength },
+  // Only the balloons: at 0 the glass is the homepage one.
+  uRimTight: { value: 0 },
+  uCenterShift: { value: 0 },
+  uRimTint: { value: 0 },
+  uLightTurn: { value: 0 },
 }
 
 const geometry = new SphereGeometry(1, 48, 32)
@@ -205,6 +210,10 @@ function applyTheme(theme: BalloonTheme) {
     uniforms.uRimLight.value = glass.rimLight
     uniforms.uBeamAmount.value = glass.beamStrength
     uniforms.uBeam.value.set(glass.beamColor)
+    uniforms.uRimTight.value = 1 - glass.rimWidth
+    uniforms.uCenterShift.value = glass.centerBrightness - 1
+    uniforms.uRimTint.value = glass.rimTint
+    uniforms.uLightTurn.value = (glass.lightAngle * Math.PI) / 180
   }
 }
 
@@ -412,8 +421,12 @@ function draw(now: number) {
     uniforms.uDistort.value = (homepage ? HOMEPAGE_BASE_DISTORT * theme.homeGlass.ripple : theme.motion.ripple) * (1 - dock)
     uniforms.uSeed.value = entry.seed
     uniforms.uTime.value = seconds * 0.9 + entry.seed * 7
+    // Each balloon has its own speed in the color flow (theme "Ritmo próprio das cores"), so they do not move
+    // together: from 40% slower to 40% faster at the most, picked from the seed.
+    const flowSpeed = 1 + theme.motion.flowVariety * 0.4 * (((entry.seed * 0.618034) % 1) * 2 - 1)
     uniforms.uFlowTime.value =
-      seconds * 0.9 * (homepage ? theme.homeGlass.colorFlow : HOMEPAGE_COLOR_FLOW * theme.color.flow) + entry.seed * 7
+      seconds * 0.9 * flowSpeed * (homepage ? theme.homeGlass.colorFlow : HOMEPAGE_COLOR_FLOW * theme.color.flow) +
+      entry.seed * 7
     uniforms.uColor.value.set(entry.color)
     uniforms.uLight.value.set(entry.light)
     uniforms.uDeep.value.set(entry.deep)

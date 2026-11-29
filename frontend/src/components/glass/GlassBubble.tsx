@@ -146,6 +146,16 @@ export function GlassBubble({
       )}
       {ready && <canvas ref={canvasRef} aria-hidden className="pointer-events-none absolute" />}
       <div ref={contentRef} className={cn('relative w-full', contentClassName)}>
+        {/* A soft dark veil just behind the text (theme), so it reads on light parts. It fades with the text. */}
+        {theme.text.veil > 0 && (
+          <span
+            aria-hidden
+            className="pointer-events-none absolute -inset-x-3 -inset-y-2"
+            style={{
+              background: `radial-gradient(closest-side, rgb(0 0 0 / ${theme.text.veil * 0.55}), rgb(0 0 0 / ${theme.text.veil * 0.3}) 55%, transparent)`,
+            }}
+          />
+        )}
         {children}
       </div>
     </div>

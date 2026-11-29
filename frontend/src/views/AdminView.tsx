@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { DndContext } from '@dnd-kit/core'
 import { useSearchParams } from 'react-router'
+import { EllipsisIcon } from 'lucide-react'
 import { BalloonThemePanel } from '@/components/BalloonThemePanel'
 import { BubbleThemePanel, type EditedLayout } from '@/components/BubbleThemePanel'
 import { FocusSlot } from '@/components/FocusSlot'
@@ -377,7 +378,11 @@ function BalloonsPreview({ dark }: { dark: boolean }) {
                   name={group.name}
                   color={group.color}
                   seedKey={`admin-${group.name}`}
-                  menu={<span className="grid size-8 place-content-center text-foreground/70">⋯</span>}
+                  menu={
+                    <span className="grid size-7 place-content-center rounded-full bg-white/15 opacity-90 ring-1 ring-white/25 [&_svg]:size-4 [&_svg]:drop-shadow-[0_1px_1px_rgb(0_0_0/0.3)]">
+                      <EllipsisIcon />
+                    </span>
+                  }
                 />
               </div>
               {group.steps.map((item) => (

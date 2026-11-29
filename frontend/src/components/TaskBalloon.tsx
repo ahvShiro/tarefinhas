@@ -29,7 +29,11 @@ export function TaskBalloon({ name, color, seedKey, menu }: TaskBalloonProps) {
         {name}
       </GlassBubble>
       {menu && (
-        <div className="absolute top-1/2 right-2.5 z-[2] -translate-y-1/2 cursor-default rounded-full bg-background/80 shadow-sm">
+        // Part of the balloon: no background of its own, in the color of the balloon text (theme).
+        <div
+          className="absolute top-1/2 right-3 z-[2] -translate-y-1/2 cursor-default"
+          style={{ color: theme.text.color }}
+        >
           {menu}
         </div>
       )}

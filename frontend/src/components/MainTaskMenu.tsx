@@ -39,7 +39,8 @@ export function MainTaskMenu({
         title="Ações da tarefa"
         // The card is draggable: the press on the button must not start a drag.
         onPointerDown={(event) => event.stopPropagation()}
-        className="grid size-8 cursor-pointer place-content-center rounded-md text-foreground/70 outline-none hover:bg-foreground/10 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring data-[state=open]:bg-foreground/10 [&_svg]:size-4"
+        // Subtle, part of the balloon: a see-through circle with the dots in the text color; lighter on hover or open.
+        className="grid size-7 cursor-pointer place-content-center rounded-full bg-white/15 text-current opacity-90 ring-1 ring-white/25 outline-none transition-[opacity,background-color] hover:bg-white/30 hover:opacity-100 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-white/70 data-[state=open]:bg-white/30 data-[state=open]:opacity-100 [&_svg]:size-4 [&_svg]:drop-shadow-[0_1px_1px_rgb(0_0_0/0.3)]"
       >
         <EllipsisIcon />
       </DropdownMenu.Trigger>

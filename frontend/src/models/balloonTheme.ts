@@ -79,6 +79,8 @@ export interface BalloonMotion {
   breathSeconds: number
   /** Small waves on the surface. 0 is a firm balloon. */
   ripple: number
+  /** How different the speed of the color flow is from one balloon to another. 0: all at the same speed. */
+  flowVariety: number
 }
 
 export interface BalloonText {
@@ -89,6 +91,8 @@ export interface BalloonText {
   weight: number
   /** Soft shadow that keeps the text readable. 0 is off. */
   shadow: number
+  /** A soft dark veil just behind the text (0 to 1). 0 is off. */
+  veil: number
 }
 
 /** How the 3 tones of a balloon are made from its task color. Both styles use them. */
@@ -137,6 +141,14 @@ export interface BalloonHomeGlass {
   beamStrength: number
   /** Color of the beam of light (`#rrggbb`). */
   beamColor: string
+  /** Lightness of the middle of the balloon (1 is as the homepage). The rim stays. */
+  centerBrightness: number
+  /** Width of the rim shine: 1 fades in as on the homepage, 0 is a thin line at the rim. */
+  rimWidth: number
+  /** Color of the rim shine: 0 white, 1 the color of the task. */
+  rimTint: number
+  /** Where the light comes from, in degrees clockwise from the upper left. */
+  lightAngle: number
 }
 
 export type BalloonHomeGlassNumbers = Omit<BalloonHomeGlass, 'beamColor'>
@@ -171,6 +183,10 @@ export const BALLOON_HOME_GLASS_RANGES: Record<keyof BalloonHomeGlassNumbers, Nu
   ripple: { min: 0, max: 2.5, step: 0.05 },
   colorFlow: { min: 0, max: 4, step: 0.05 },
   beamStrength: { min: 0, max: 1.5, step: 0.01 },
+  centerBrightness: { min: 0.3, max: 1.6, step: 0.01 },
+  rimWidth: { min: 0, max: 1, step: 0.01 },
+  rimTint: { min: 0, max: 1, step: 0.01 },
+  lightAngle: { min: -180, max: 180, step: 5 },
 }
 
 export const BALLOON_SHAPE_RANGES: Record<keyof BalloonShape, NumberRange> = {
@@ -211,6 +227,7 @@ export const BALLOON_MOTION_RANGES: Record<keyof BalloonMotion, NumberRange> = {
   breath: { min: 0, max: 0.08, step: 0.005 },
   breathSeconds: { min: 2, max: 12, step: 0.5 },
   ripple: { min: 0, max: 0.4, step: 0.01 },
+  flowVariety: { min: 0, max: 1, step: 0.01 },
 }
 
 export const BALLOON_TONES_RANGES: Record<keyof BalloonTones, NumberRange> = {
@@ -228,6 +245,7 @@ export const BALLOON_TEXT_RANGES: Record<keyof Omit<BalloonText, 'color'>, Numbe
   taskSize: { min: 11, max: 24, step: 0.5 },
   weight: { min: 400, max: 800, step: 100 },
   shadow: { min: 0, max: 1.5, step: 0.05 },
+  veil: { min: 0, max: 1, step: 0.01 },
 }
 
 export const BALLOON_TEXTURE_RANGES: Record<keyof BalloonTexture, NumberRange> = {
@@ -258,6 +276,10 @@ export const FALLBACK_BALLOON_THEME: BalloonTheme = {
     colorFlow: 4,
     beamStrength: 1.5,
     beamColor: '#ff7b00',
+    centerBrightness: 1,
+    rimWidth: 1,
+    rimTint: 0,
+    lightAngle: 0,
   },
   tones: { hueShift: 0, lightHue: 35, lightLift: 0.12, deepHue: -15, deepDrop: 0.14, brightness: 0, pastel: 0 },
   shape: {
@@ -274,8 +296,8 @@ export const FALLBACK_BALLOON_THEME: BalloonTheme = {
   color: { saturation: 1.3, depth: 0.55, innerGlow: 0.5, lightTone: 0.75, flow: 0.5 },
   light: { highlight: 0.4, sharpness: 0.3, glint: 0.35, rim: 0.9, rimWidth: 0.22 },
   glow: { strength: 0.7, size: 14, tint: 0 },
-  motion: { breath: 0.025, breathSeconds: 4, ripple: 0.05 },
-  text: { color: '#ffffff', stepSize: 14, taskSize: 15, weight: 600, shadow: 1 },
+  motion: { breath: 0.025, breathSeconds: 4, ripple: 0.05, flowVariety: 0.6 },
+  text: { color: '#ffffff', stepSize: 14, taskSize: 15, weight: 600, shadow: 1, veil: 0 },
   texture: { grain: 0.035 },
   performance: { idleFps: 12, resolution: 1.25 },
 }

@@ -55,6 +55,15 @@ uniform vec3 uLight;
 uniform vec3 uDeep;
 uniform vec3 uBeam;
 uniform float uBeamAmount;
+// Only the balloons of the app set these (admin, "Balões do sistema"). At 0 the glass is the homepage one.
+// Rim shine only at the very rim: 0 fades in as on the homepage, 1 is a thin line.
+uniform float uRimTight;
+// Lightness of the middle: below 0 darker, above 0 lighter. The rim stays.
+uniform float uCenterShift;
+// Color of the rim shine: 0 white, 1 the color of the task.
+uniform float uRimTint;
+// Turns the light around the bubble, in radians, clockwise (0: from the upper left).
+uniform float uLightTurn;
 varying vec3 vNormalView;
 varying vec3 vViewPosition;
 varying vec3 vLocal;
@@ -72,6 +81,10 @@ vec3 toScreen(vec3 color) {
 void main() {
   vec3 normal = normalize(vNormalView);
   vec3 view = normalize(vViewPosition);
+  // Turning the normal and the view together is the same as turning every light.
+  mat2 turn = mat2(cos(uLightTurn), sin(uLightTurn), -sin(uLightTurn), cos(uLightTurn));
+  normal.xy = turn * normal.xy;
+  view.xy = turn * view.xy;
   float facing = clamp(dot(normal, view), 0.0, 1.0);
   vec3 reflected = reflect(-view, normal);
 
@@ -105,10 +118,13 @@ void main() {
   body = mix(body, glowTone, glow);
   // Soft shade: a little lighter toward the light.
   body *= 0.9 + 0.16 * wrap;
+  // Lightness of the middle (uCenterShift), not of the rim.
+  float middle = smoothstep(0.35, 0.95, facing);
+  body = uCenterShift < 0.0 ? body * (1.0 + uCenterShift * middle) : mix(body, vec3(1.0), uCenterShift * middle);
   float bodyAlpha = mix(uEdgeOpacity, uOpacity, smoothstep(0.0, 0.65, facing));
 
   // Reflections.
-  float fresnel = 0.02 + 0.98 * pow(1.0 - facing, 3.0);
+  float fresnel = 0.02 + 0.98 * pow(1.0 - facing, 3.0 + uRimTight * 9.0);
   float toward = max(dot(reflected, keyLight), 0.0);
   float softbox = mix(pow(toward, 14.0), smoothstep(0.76, 0.9, toward), uSharpness);
   float glint = pow(max(dot(reflected, normalize(vec3(-0.3, 0.5, 0.8))), 0.0), 140.0);
@@ -118,6 +134,9 @@ void main() {
   // The broad highlight reflects the beam of light of the wall, so it gets a part of the beam color.
   vec3 beamTint = mix(vec3(1.0), uBeam, clamp(uBeamAmount, 0.0, 1.0) * 0.55);
   shineColor = mix(shineColor, beamTint, clamp(softbox * uSoftHighlight / max(shine, 0.001), 0.0, 1.0));
+  // The rim shine in the color of the task (uRimTint), only its share of the shine.
+  vec3 rimTone = saturated(mix(tint, uLight, 0.35), uSaturation) * 1.15 + 0.05;
+  shineColor = mix(shineColor, rimTone, uRimTint * clamp(fresnel * uRimShine / max(shine, 0.001), 0.0, 1.0));
   // Softer at the very silhouette, so the rim glows instead of drawing an outline.
   shine *= 1.0 - smoothstep(0.9, 1.0, 1.0 - facing) * 0.6;
   shine = clamp(shine, 0.0, 0.95);

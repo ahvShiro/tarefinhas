@@ -25,6 +25,7 @@ import { ProfileButton } from '@/components/ProfileButton'
 import { ResizeHandle } from '@/components/ResizeHandle'
 import { MiniTaskCard } from '@/components/MiniTaskCard'
 import { forgetMotion, queueLand, queuePour } from '@/components/glass/bubbleMotion'
+import { pointerDropTarget, scrollsUnderPointer, trackDragPointer } from '@/views/pointerDrop'
 import { AddStepDialog, DeleteMainTaskDialog, DeleteMiniTaskDialog } from '@/components/MiniTaskActionDialogs'
 import { SetTimeDialog } from '@/components/SetTimeDialog'
 import { MiniTaskDetailDialog } from '@/components/MiniTaskDetailDialog'
@@ -243,6 +244,8 @@ export function OverviewView() {
   function handleDragStart(event: DragStartEvent) {
     const miniTaskId = String(event.active.id)
     setDraggingId(miniTaskId)
+    // Only the area under the pointer scrolls by itself while dragging (`scrollsUnderPointer`).
+    trackDragPointer(event.activatorEvent)
     const miniTask = miniTasks.find((candidate) => candidate.id === miniTaskId)
     setOverBank(miniTask !== undefined && isInTaskBank(miniTask))
   }
@@ -370,7 +373,9 @@ export function OverviewView() {
         ) : (
           <DndContext
             sensors={sensors}
-            autoScroll={{ threshold: { x: 0, y: 0.2 } }}
+            collisionDetection={pointerDropTarget}
+            // Up and down only, near the top or bottom of the list under the pointer, and not too fast.
+            autoScroll={{ threshold: { x: 0, y: 0.12 }, acceleration: 5, canScroll: scrollsUnderPointer }}
             onDragStart={handleDragStart}
             onDragOver={handleDragOver}
             onDragEnd={handleDragEnd}
