@@ -14,9 +14,12 @@ import { Link } from 'react-router'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { EditMainTaskDialog } from '@/components/EditMainTaskDialog'
 import { FocusArea } from '@/components/FocusArea'
-import { NoticeToast } from '@/components/NoticeToast'
 import { PhotoPromptDialog } from '@/components/PhotoPromptDialog'
+import type { MainTaskFormDraft } from '@/components/MainTaskForm'
 import { MainTaskFormDialog } from '@/components/MainTaskFormDialog'
+import { MainTaskSidePanel } from '@/components/MainTaskSidePanel'
+import { useMediaQuery } from '@/components/useMediaQuery'
+import { AppBottomNav } from '@/components/AppBottomNav'
 import { AppBrand } from '@/components/AppBrand'
 import { ProfileButton } from '@/components/ProfileButton'
 import { ResizeHandle } from '@/components/ResizeHandle'
@@ -28,18 +31,24 @@ import { OverdueDialog } from '@/components/OverdueDialog'
 import { TaskBank } from '@/components/TaskBank'
 import { UndoToast } from '@/components/UndoToast'
 import { useUndoableDelete, type PendingDelete } from '@/components/useUndoableDelete'
+import { useUndoableDone } from '@/components/useUndoableDone'
 import { MainTaskMenuContext, type MainTaskMenuActions } from '@/controllers/mainTaskMenuContext'
 import { MiniTaskMenuContext, type MiniTaskMenuActions } from '@/controllers/miniTaskMenuContext'
 import { usePhotoPrompt } from '@/controllers/usePhotoPrompt'
+import { usePreferences } from '@/controllers/usePreferences'
+import { useToast } from '@/controllers/useToast'
 import { usePhotos } from '@/controllers/usePhotos'
 import { useTaskTemplates } from '@/controllers/useTaskTemplates'
 import { useTasks } from '@/controllers/useTasks'
 import { cn } from '@/lib/utils'
-import { DEFAULT_FOCUS_DAYS, upcomingDays } from '@/models/focus'
+import { pickFreeColor } from '@/models/colors'
+import type { DraftTask } from '@/models/draftTask'
+import { upcomingDays } from '@/models/focus'
+import type { MainTaskInput } from '@/models/mainTaskInput'
 import { hourSlotOf, isInTaskBank } from '@/models/miniTask'
 import { templateFromMainTask } from '@/models/taskTemplate'
 import { parseDropId, TASK_BANK_DROP_ID } from './dropTargets'
-import { ROUTES } from './routes'
+import { PROGRESS_LINK, ROUTES } from './routes'
 
 // Limits of the width of "Em foco" when the person drags its edge: 18rem, and the bank keeps at least 360 px.
 const FOCUS_MIN_WIDTH_PX = 288
@@ -72,12 +81,26 @@ export function OverviewView() {
     postponeMiniTask,
     forgetMiniTask,
   } = useTasks()
-  const { photosOf } = usePhotos()
+  const { photosOf, settleDeletedSteps } = usePhotos()
   const photoCountOf = useCallback((miniTaskId: string) => photosOf(miniTaskId).length, [photosOf])
   const [formOpen, setFormOpen] = useState(false)
+  // Wide screens: "Nova tarefa" opens a panel beside the bank, and the draft of the task shows in the bank while
+  // the person writes. Narrow screens keep the dialog (no room for both).
+  const wide = useMediaQuery('(min-width: 1024px)')
+  const [draft, setDraft] = useState<DraftTask | null>(null)
+  const [landing, setLanding] = useState<{ name: string; color: string } | null>(null)
+  const draftColor = draft?.color
+  const updateDraft = useCallback(
+    (form: MainTaskFormDraft) =>
+      setDraft((current) => (current ? { color: current.color, name: form.name, steps: form.steps } : current)),
+    [],
+  )
   const [detailMiniTaskId, setDetailMiniTaskId] = useState<string | null>(null)
   const [draggingId, setDraggingId] = useState<string | null>(null)
-  const [focusDays, setFocusDays] = useState(DEFAULT_FOCUS_DAYS)
+  // The days and the start hour of "Em foco" come from the preferences (profile); the field changes the days
+  // only for this visit.
+  const { preferences } = usePreferences()
+  const [focusDays, setFocusDays] = useState(() => preferences.focusDays)
   const [focusOpen, setFocusOpen] = useState(true)
   // "Em foco" fills the screen and the task bank hides. Not saved on reload.
   const [focusExpanded, setFocusExpanded] = useState(false)
@@ -91,13 +114,40 @@ export function OverviewView() {
   const [deleteMainTaskId, setDeleteMainTaskId] = useState<string | null>(null)
   const [editMainTaskId, setEditMainTaskId] = useState<string | null>(null)
   const { save: saveTemplate } = useTaskTemplates()
-  const [notice, setNotice] = useState<string | null>(null)
-  const clearNotice = useCallback(() => setNotice(null), [])
+  const { toast } = useToast()
+  /** Runs an action; on success shows `success` (if any), on failure the reason, so nothing fails in silence. */
+  const attempt = useCallback(
+    async (work: () => Promise<unknown>, success?: string) => {
+      try {
+        await work()
+        if (success) toast(success)
+      } catch (error) {
+        toast(error instanceof Error && error.message ? error.message : 'Não foi possível concluir. Tente de novo.', 'error')
+      }
+    },
+    [toast],
+  )
   // A confirmed deletion waits a few seconds ("Desfazer") before going to the API.
+  // Before the API deletes, the photos are settled: done steps keep theirs in the gallery, the others lose them.
+  // If the photos cannot be kept, the deletion stops, so the proof of a done step is never lost.
   const commitDelete = useCallback(
-    (pending: PendingDelete) =>
-      pending.kind === 'mainTask' ? deleteMainTask(pending.id) : deleteMiniTask(pending.id),
-    [deleteMainTask, deleteMiniTask],
+    async (pending: PendingDelete) => {
+      const steps = miniTasks
+        .filter((miniTask) =>
+          pending.kind === 'mainTask' ? miniTask.mainTaskId === pending.id : miniTask.id === pending.id,
+        )
+        .flatMap((miniTask) => {
+          const mainTask = getMainTask(miniTask.mainTaskId)
+          return mainTask ? [{ miniTask, mainTask }] : []
+        })
+      const settled = await settleDeletedSteps(steps)
+      if (!settled.ok) {
+        toast(`A exclusão foi cancelada: não deu para guardar as fotos (${settled.message})`, 'error')
+        return
+      }
+      await (pending.kind === 'mainTask' ? deleteMainTask(pending.id) : deleteMiniTask(pending.id))
+    },
+    [miniTasks, getMainTask, settleDeletedSteps, deleteMainTask, deleteMiniTask, toast],
   )
   const { pending: pendingDelete, request: requestDelete, undo: undoDelete } = useUndoableDelete(commitDelete)
   // What the screen shows: the waiting deletion is already hidden.
@@ -121,46 +171,64 @@ export function OverviewView() {
   const menuActions = useMemo<MiniTaskMenuActions>(
     () => ({
       days: upcomingDays(focusDays),
-      onCopy: (miniTaskId, date) => void copyMiniTask(miniTaskId, date),
+      onCopy: (miniTaskId, date) =>
+        void attempt(
+          () => copyMiniTask(miniTaskId, date),
+          date === undefined
+            ? 'Passo copiado para o banco.'
+            : `Passo copiado para ${upcomingDays(focusDays).find((day) => day.date === date)?.label ?? 'o dia escolhido'}.`,
+        ),
       onAddStep: (miniTaskId) =>
         setAddStepFor(miniTasks.find((miniTask) => miniTask.id === miniTaskId)?.mainTaskId ?? null),
       onDelete: setDeleteId,
       onSetTime: setTimeFor,
     }),
-    [copyMiniTask, focusDays, miniTasks],
+    [copyMiniTask, focusDays, miniTasks, attempt],
   )
 
   const mainTaskMenuActions = useMemo<MainTaskMenuActions>(
     () => ({
       onEdit: setEditMainTaskId,
       onAddStep: setAddStepFor,
-      onDuplicate: (mainTaskId) => void duplicateMainTask(mainTaskId),
+      onDuplicate: (mainTaskId) => void attempt(() => duplicateMainTask(mainTaskId), 'Tarefa duplicada. A cópia está no banco.'),
       onSaveTemplate: (mainTaskId) => {
         const mainTask = getMainTask(mainTaskId)
         if (!mainTask) return
         const stored = saveTemplate(templateFromMainTask(mainTask, miniTasks, crypto.randomUUID(), new Date().toISOString()))
-        setNotice(
-          stored
-            ? `Modelo “${mainTask.name}” salvo. Use em “Nova tarefa”.`
-            : 'O navegador não deixou guardar o modelo.',
+        if (stored) toast(`Modelo “${mainTask.name}” salvo. Use em “Nova tarefa”.`)
+        else toast('O navegador não deixou guardar o modelo.', 'error')
+      },
+      onSendToToday: (mainTaskId) => {
+        const count = miniTasks.filter(
+          (miniTask) => miniTask.mainTaskId === mainTaskId && isInTaskBank(miniTask) && !miniTask.done,
+        ).length
+        void attempt(
+          () => sendMainTaskToToday(mainTaskId),
+          count === 1 ? '1 passo foi para hoje.' : `${count} passos foram para hoje.`,
         )
       },
-      onSendToToday: (mainTaskId) => void sendMainTaskToToday(mainTaskId),
       onDelete: setDeleteMainTaskId,
     }),
-    [duplicateMainTask, sendMainTaskToToday, getMainTask, miniTasks, saveTemplate],
+    [duplicateMainTask, sendMainTaskToToday, getMainTask, miniTasks, saveTemplate, attempt, toast],
   )
 
   // Checking a step without photo as done suggests sending one (never required).
   const photoPrompt = usePhotoPrompt()
   const { beforeToggle } = photoPrompt
+  // A done step leaves the bank and "Em foco" at once; "Desfazer" checks it back for a few seconds.
+  const uncheck = useCallback((miniTaskId: string) => void toggleDone(miniTaskId), [toggleDone])
+  const { justDone, announce: announceDone, undo: undoDone } = useUndoableDone(uncheck)
   const handleToggleDone = useCallback(
     (miniTaskId: string) => {
-      beforeToggle(miniTasks.find((miniTask) => miniTask.id === miniTaskId))
+      const miniTask = miniTasks.find((candidate) => candidate.id === miniTaskId)
+      beforeToggle(miniTask)
       void toggleDone(miniTaskId)
+      if (miniTask && !miniTask.done) announceDone({ id: miniTask.id, text: miniTask.text })
     },
-    [toggleDone, beforeToggle, miniTasks],
+    [toggleDone, beforeToggle, miniTasks, announceDone],
   )
+  // Bank and "Em foco" show only steps not done; done ones live in "Concluídas" (profile) and the gallery.
+  const openMiniTasks = useMemo(() => visibleMiniTasks.filter((miniTask) => !miniTask.done), [visibleMiniTasks])
 
   function handleDragStart(event: DragStartEvent) {
     const miniTaskId = String(event.active.id)
@@ -215,7 +283,7 @@ export function OverviewView() {
   return (
     <MiniTaskMenuContext.Provider value={menuActions}>
       <MainTaskMenuContext.Provider value={mainTaskMenuActions}>
-      <div className="flex h-dvh flex-col gap-3 p-3">
+      <div className="flex h-dvh flex-col gap-3 p-3 pb-20 md:pb-3">
         <header className="flex items-center justify-between">
           <div className="flex items-center gap-3">
             <h1>
@@ -237,17 +305,37 @@ export function OverviewView() {
             </Button>
           </div>
           <div className="flex items-center gap-2">
-            <Link to={ROUTES.pick} className={buttonVariants({ variant: 'outline' })}>
-              Escolher tarefas do dia
-            </Link>
-            <Link to={ROUTES.gallery} className={buttonVariants({ variant: 'outline' })}>
-              Galeria
-            </Link>
-            <Button onClick={() => setFormOpen(true)}>
+            {/* On phones the bottom menu has these. */}
+            <div className="hidden items-center gap-2 md:flex">
+              <Link to={ROUTES.pick} className={buttonVariants({ variant: 'outline' })}>
+                Escolher tarefas do dia
+              </Link>
+              <Link to={ROUTES.gallery} className={buttonVariants({ variant: 'outline' })}>
+                Galeria
+              </Link>
+              <Link to={PROGRESS_LINK} className={buttonVariants({ variant: 'outline' })}>
+                Progresso
+              </Link>
+            </div>
+            <Button
+              onClick={() => {
+                if (!wide) {
+                  setFormOpen(true)
+                  return
+                }
+                if (draft) return
+                // The bank must be in view for the draft; the color is free now and the task will keep it.
+                setFocusExpanded(false)
+                setDraft({ color: pickFreeColor(mainTasks.map((task) => task.color)), name: '', steps: [] })
+              }}
+              aria-expanded={wide ? draft !== null : undefined}
+            >
               <PlusIcon />
               Nova tarefa
             </Button>
-            <ProfileButton />
+            <div className="hidden md:block">
+              <ProfileButton />
+            </div>
           </div>
         </header>
 
@@ -280,11 +368,12 @@ export function OverviewView() {
                     )}
                   >
                     <FocusArea
-                      miniTasks={visibleMiniTasks}
+                      miniTasks={openMiniTasks}
                       getMainTask={getMainTask}
                       onOpen={openDetail}
                       onToggleDone={handleToggleDone}
                       initialDayCount={focusDays}
+                      dayStartHour={preferences.dayStartHour}
                       onDayCountChange={setFocusDays}
                       photoCountOf={photoCountOf}
                       expanded={focusExpanded}
@@ -307,9 +396,30 @@ export function OverviewView() {
               <div className={cn('flex min-h-0 min-w-0 flex-col lg:flex-1', focusOpen && focusExpanded && 'hidden')}>
                 <TaskBank
                   mainTasks={mainTasks}
-                  miniTasks={visibleMiniTasks}
+                  miniTasks={openMiniTasks}
                   onOpen={openDetail}
                   onToggleDone={handleToggleDone}
+                  draft={wide ? draft : null}
+                  landing={landing}
+                  sidePanel={
+                    wide && draftColor ? (
+                      <MainTaskSidePanel
+                        color={draftColor}
+                        onDraftChange={updateDraft}
+                        onClose={() => setDraft(null)}
+                        onSubmit={async (input: MainTaskInput) => {
+                          const result = await createMainTask(input)
+                          if (result.ok) {
+                            // The real task is born where the draft was (TaskBank), then the panel closes.
+                            setLanding({ name: input.name.trim(), color: draftColor })
+                            window.setTimeout(() => setLanding(null), 2000)
+                            toast('Tarefa criada. Os passos estão no banco.')
+                          }
+                          return result
+                        }}
+                      />
+                    ) : null
+                  }
                 />
               </div>
             </main>
@@ -328,7 +438,15 @@ export function OverviewView() {
           onPostpone={(id) => void postponeMiniTask(id)}
           onForget={(id) => void forgetMiniTask(id)}
         />
-        <MainTaskFormDialog open={formOpen} onOpenChange={setFormOpen} onSubmit={createMainTask} />
+        <MainTaskFormDialog
+          open={formOpen}
+          onOpenChange={setFormOpen}
+          onSubmit={async (input) => {
+            const result = await createMainTask(input)
+            if (result.ok) toast('Tarefa criada. Os passos estão no banco.')
+            return result
+          }}
+        />
         <MiniTaskDetailDialog
           miniTask={detailMiniTask}
           mainTask={detailMainTask}
@@ -343,12 +461,18 @@ export function OverviewView() {
         <SetTimeDialog
           miniTask={timeMiniTask}
           mainTask={timeMiniTask ? getMainTask(timeMiniTask.mainTaskId) : undefined}
-          onSubmit={(miniTaskId, time) => void setMiniTaskTime(miniTaskId, time)}
+          onSubmit={(miniTaskId, time) =>
+            void attempt(() => setMiniTaskTime(miniTaskId, time), time ? `Hora definida: ${time}.` : 'Hora tirada.')
+          }
           onClose={() => setTimeFor(null)}
         />
         <AddStepDialog
           mainTask={addStepMainTask}
-          onSubmit={addStep}
+          onSubmit={async (mainTaskId, text) => {
+            const added = await addStep(mainTaskId, text)
+            if (added) toast('Passo adicionado ao banco.')
+            return added
+          }}
           onClose={() => setAddStepFor(null)}
         />
         <DeleteMiniTaskDialog
@@ -367,7 +491,13 @@ export function OverviewView() {
         <EditMainTaskDialog
           mainTask={editMainTaskId === null ? undefined : getMainTask(editMainTaskId)}
           steps={visibleMiniTasks.filter((miniTask) => miniTask.mainTaskId === editMainTaskId)}
-          onSubmit={editMainTask}
+          onSubmit={async (mainTaskId, input) => {
+            const result = await editMainTask(mainTaskId, input)
+            if (result.ok) {
+              toast(result.savedOnServer ? 'Tarefa atualizada.' : 'Tarefa atualizada nesta tela (o servidor ainda não salva edições).', result.savedOnServer ? 'success' : 'info')
+            }
+            return result
+          }}
           onClose={() => setEditMainTaskId(null)}
         />
         <DeleteMainTaskDialog
@@ -384,8 +514,20 @@ export function OverviewView() {
           onClose={photoPrompt.close}
           onTurnOff={photoPrompt.turnOff}
         />
-        <UndoToast pending={pendingDelete} onUndo={undoDelete} />
-        {!pendingDelete && <NoticeToast message={notice} onDone={clearNotice} />}
+        {pendingDelete ? (
+          <UndoToast
+            message={`${pendingDelete.kind === 'mainTask' ? 'Tarefa' : 'Passo'} “${pendingDelete.label}” excluíd${pendingDelete.kind === 'mainTask' ? 'a' : 'o'}.`}
+            toastKey={`delete-${pendingDelete.id}`}
+            onUndo={undoDelete}
+          />
+        ) : justDone ? (
+          <UndoToast
+            message={`“${justDone.text}” concluída. Está em Perfil › Concluídas.`}
+            toastKey={`done-${justDone.id}`}
+            onUndo={undoDone}
+          />
+        ) : null}
+        <AppBottomNav />
       </MainTaskMenuContext.Provider>
     </MiniTaskMenuContext.Provider>
   )

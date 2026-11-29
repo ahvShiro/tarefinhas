@@ -10,6 +10,7 @@ import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 
 /** Body of POST /main-tasks. Each form step becomes a MiniTask, in list order. */
 public record CreateMainTaskRequest(
@@ -24,6 +25,12 @@ public record CreateMainTaskRequest(
         Integer deadlineDays,
         /** Optional: medium when missing. */
         Effort effort,
+        /**
+         * Optional: the color the app already shows (it picks among the free ones, so the task looks the same before
+         * and after it is saved). Only a color of ColorPalette is kept; otherwise the backend picks one.
+         */
+        @Pattern(regexp = "^#[0-9a-fA-F]{6}$", message = "Use uma cor no formato #rrggbb.")
+        String color,
 
         @NotEmpty(message = "Adicione pelo menos 1 passo.")
         List<@NotNull @Valid MiniTaskInput> miniTasks) {

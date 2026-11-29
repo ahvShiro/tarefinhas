@@ -63,7 +63,7 @@ export function HomeView({ bubbleTheme = DEFAULT_BUBBLE_THEME }: HomeViewProps) 
   }
 
   return (
-    <div className="relative min-h-dvh touch-manipulation overflow-x-hidden bg-canvas text-ink">
+    <div className="light-scope relative min-h-dvh touch-manipulation overflow-x-hidden bg-canvas text-ink">
       <div className="absolute inset-x-0 top-0 h-dvh" aria-hidden="true">
         {/* Without WebGL the scene throws: only the scene goes away, the form keeps working. */}
         <BackdropBoundary>

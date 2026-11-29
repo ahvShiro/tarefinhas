@@ -37,6 +37,8 @@ export interface TasksContextValue {
   sendMainTaskToToday(mainTaskId: string): Promise<void>
   /** Sets the exact time (`HH:mm`) of a scheduled miniTask. Without a time, it goes back to "Sem hora". */
   setMiniTaskTime(miniTaskId: string, time?: string): Promise<void>
+  /** Puts a miniTask back as it was (done, in progress and schedule), for example to undo a swipe. */
+  restoreMiniTask(previous: MiniTask): Promise<void>
   /** Runs a miniTask: it goes to today's plan and starts (in progress). */
   runMiniTask(miniTaskId: string): Promise<void>
   /** Scheduled before today, not done, and its MainTask has a deadline: the person must choose. */

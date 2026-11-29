@@ -62,7 +62,10 @@ public class TaskService {
         mainTask.setDescription(request.description().trim());
         mainTask.setDeadlineDays(request.deadlineDays());
         mainTask.setEffort(request.effort() == null ? Effort.DEFAULT : request.effort());
-        mainTask.setColor(ColorPalette.pickRandomColor());
+        // The app sends the color it already shows; anything outside the palette is ignored.
+        mainTask.setColor(ColorPalette.contains(request.color())
+                ? request.color().toLowerCase(java.util.Locale.ROOT)
+                : ColorPalette.pickRandomColor());
         mainTask.setCreatedAt(now);
         mainTaskRepository.save(mainTask);
 

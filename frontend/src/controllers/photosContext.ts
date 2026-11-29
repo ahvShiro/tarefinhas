@@ -1,4 +1,6 @@
 import { createContext } from 'react'
+import type { MainTask } from '@/models/mainTask'
+import type { MiniTask } from '@/models/miniTask'
 import type { TaskPhoto } from '@/models/taskPhoto'
 
 export type UploadPhotosResult = { ok: true } | { ok: false; message: string }
@@ -17,6 +19,11 @@ export interface PhotosContextValue {
   deletePhoto(photoId: string): Promise<UploadPhotosResult>
   /** Deletes the photos one by one. Stops at the first one that fails; the ones before it stay deleted. */
   deletePhotos(photoIds: string[]): Promise<UploadPhotosResult>
+  /**
+   * Call before deleting steps (or a whole task). Photos of done steps stay in the gallery with a copy of the step
+   * and task; photos of steps not done are deleted with them.
+   */
+  settleDeletedSteps(steps: { miniTask: MiniTask; mainTask: MainTask }[]): Promise<UploadPhotosResult>
   /** Downloads the photos in one .zip file, each with its own name. */
   downloadPhotos(files: PhotoDownload[], zipName: string): Promise<UploadPhotosResult>
 }

@@ -83,7 +83,7 @@ export function SwipeCard({ children, exit, onRequestExit, onExited }: SwipeCard
       </span>
       <span
         aria-hidden="true"
-        className="pointer-events-none absolute top-3 left-3 rounded-md border-2 border-red-600 px-2 py-0.5 text-sm font-bold text-red-700"
+        className="pointer-events-none absolute top-3 left-3 rounded-md border-2 border-red-600 px-2 py-0.5 text-sm font-bold text-red-700 dark:border-red-400 dark:text-red-400"
         style={{ opacity: leaning === 'left' ? strength : 0 }}
       >
         AGORA NÃO

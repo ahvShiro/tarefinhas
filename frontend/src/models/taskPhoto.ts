@@ -9,6 +9,22 @@ export interface TaskPhoto {
   contentType: string
   /** When the photo was sent (ISO). */
   createdAt: string
+  /** Set when its step was done and then deleted: a copy of the step and task, so the photo stays in the gallery. */
+  archived?: ArchivedStep
+}
+
+/**
+ * A copy of a done step and its MainTask, kept with its photos when the step is deleted. Rule: photos of done steps
+ * stay in the gallery even after the task is deleted; photos of steps not done go with the step.
+ */
+export interface ArchivedStep {
+  stepText: string
+  stepPosition: number
+  mainTaskId: string
+  mainTaskName: string
+  mainTaskDescription: string
+  mainTaskColor: string
+  doneAt: string
 }
 
 /** A photo in the gallery, with the step it proves and the MainTask of that step. */
@@ -16,6 +32,47 @@ export interface GalleryEntry {
   photo: TaskPhoto
   miniTask: MiniTask
   mainTask: MainTask
+  /** True when the step (or its task) was deleted: `miniTask` and `mainTask` are rebuilt from the archived copy. */
+  archived: boolean
+}
+
+/** The copy to keep with the photos of a done step that is being deleted. */
+export function archivedStepOf(miniTask: MiniTask, mainTask: MainTask): ArchivedStep {
+  return {
+    stepText: miniTask.text,
+    stepPosition: miniTask.position,
+    mainTaskId: mainTask.id,
+    mainTaskName: mainTask.name,
+    mainTaskDescription: mainTask.description,
+    mainTaskColor: mainTask.color,
+    doneAt: miniTask.doneAt ?? new Date().toISOString(),
+  }
+}
+
+/** The step and task of an archived photo, rebuilt so the gallery can show it like any other. */
+function fromArchive(photo: TaskPhoto, archived: ArchivedStep): GalleryEntry {
+  return {
+    photo,
+    archived: true,
+    miniTask: {
+      id: photo.miniTaskId,
+      mainTaskId: archived.mainTaskId,
+      text: archived.stepText,
+      position: archived.stepPosition,
+      done: true,
+      doneAt: archived.doneAt,
+      inProgress: false,
+      createdAt: archived.doneAt,
+    },
+    mainTask: {
+      id: archived.mainTaskId,
+      name: archived.mainTaskName,
+      description: archived.mainTaskDescription,
+      effort: 'medium',
+      color: archived.mainTaskColor,
+      createdAt: archived.doneAt,
+    },
+  }
 }
 
 /** Largest photo the app sends. The dev server refuses more than this. */
@@ -29,8 +86,8 @@ const EXTENSIONS: Record<string, string> = {
 }
 
 /**
- * The gallery: photos of the steps that are done, newest done first. A photo of a step that is not done yet
- * waits outside the gallery.
+ * The gallery: photos of the steps that are done, newest done first, plus the archived photos of done steps that
+ * were deleted. A photo of a step that is not done yet waits outside the gallery.
  */
 export function galleryEntries(
   photos: TaskPhoto[],
@@ -40,9 +97,10 @@ export function galleryEntries(
   const miniTasksById = new Map(miniTasks.map((miniTask) => [miniTask.id, miniTask]))
   const entries = photos.flatMap((photo): GalleryEntry[] => {
     const miniTask = miniTasksById.get(photo.miniTaskId)
-    if (!miniTask?.done) return []
+    if (!miniTask) return photo.archived ? [fromArchive(photo, photo.archived)] : []
+    if (!miniTask.done) return []
     const mainTask = getMainTask(miniTask.mainTaskId)
-    return mainTask ? [{ photo, miniTask, mainTask }] : []
+    return mainTask ? [{ photo, miniTask, mainTask, archived: false }] : []
   })
   return entries.sort(
     (a, b) =>

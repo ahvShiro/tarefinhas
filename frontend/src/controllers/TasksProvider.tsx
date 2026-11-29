@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { pickFreeColor } from '@/models/colors'
 import type { MainTask } from '@/models/mainTask'
 import {
   duplicateMainTaskInput,
@@ -73,7 +74,11 @@ export function TasksProvider({ children }: { children: ReactNode }) {
       if (!validation.ok) return validation
 
       try {
-        const created = await repository.createMainTask(validation.cleaned)
+        // A free color, unless the form already shows one (the draft in the bank): the task keeps it.
+        const created = await repository.createMainTask({
+          ...validation.cleaned,
+          color: validation.cleaned.color ?? pickFreeColor(mainTasks.map((task) => task.color)),
+        })
         setMainTasks((current) => [...current, created.mainTask])
         setMiniTasks((current) => [...current, ...created.miniTasks])
         return { ok: true }
@@ -81,7 +86,7 @@ export function TasksProvider({ children }: { children: ReactNode }) {
         return { ok: false, errors: mainTaskErrors(error) }
       }
     },
-    [],
+    [mainTasks],
   )
 
   const updateMiniTask = useCallback(
@@ -203,11 +208,14 @@ export function TasksProvider({ children }: { children: ReactNode }) {
         .filter((miniTask) => miniTask.mainTaskId === mainTaskId)
         .sort((a, b) => a.position - b.position)
         .map((miniTask) => miniTask.text)
-      const created = await repository.createMainTask(duplicateMainTaskInput(source, steps))
+      const created = await repository.createMainTask({
+        ...duplicateMainTaskInput(source, steps),
+        color: pickFreeColor(mainTasks.map((task) => task.color)),
+      })
       setMainTasks((list) => [...list, created.mainTask])
       setMiniTasks((list) => [...list, ...created.miniTasks])
     },
-    [mainTasksById, miniTasks],
+    [mainTasks, mainTasksById, miniTasks],
   )
 
   const deleteMainTask = useCallback(
@@ -250,6 +258,19 @@ export function TasksProvider({ children }: { children: ReactNode }) {
     [updateMiniTask],
   )
 
+  const restoreMiniTask = useCallback(
+    (previous: MiniTask) =>
+      updateMiniTask(previous.id, (current) => ({
+        ...current,
+        done: previous.done,
+        doneAt: previous.doneAt,
+        inProgress: previous.inProgress,
+        scheduledDate: previous.scheduledDate,
+        scheduledTime: previous.scheduledTime,
+      })),
+    [updateMiniTask],
+  )
+
   const runMiniTask = useCallback(
     (miniTaskId: string) => updateMiniTask(miniTaskId, (miniTask) => startMiniTask(miniTask, todayKey())),
     [updateMiniTask],
@@ -287,6 +308,7 @@ export function TasksProvider({ children }: { children: ReactNode }) {
       deleteMainTask,
       sendMainTaskToToday,
       setMiniTaskTime,
+      restoreMiniTask,
       runMiniTask,
       overdueMiniTasks,
       postponeMiniTask,
@@ -310,6 +332,7 @@ export function TasksProvider({ children }: { children: ReactNode }) {
       deleteMainTask,
       sendMainTaskToToday,
       setMiniTaskTime,
+      restoreMiniTask,
       runMiniTask,
       overdueMiniTasks,
       postponeMiniTask,

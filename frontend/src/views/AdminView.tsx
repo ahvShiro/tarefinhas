@@ -55,7 +55,7 @@ function Preview({ layout }: PreviewProps) {
   }, [screen.width, screen.height])
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
+    <div className="light-scope flex min-h-0 flex-1 flex-col">
       <div ref={stage} className="relative min-h-0 flex-1">
         <div
           className="absolute top-1/2 left-1/2 overflow-hidden rounded-[14px] bg-canvas shadow-[0_1px_2px_rgb(31_28_51/0.1),0_24px_60px_-12px_rgb(31_28_51/0.28)] ring-1 ring-ink/10"

@@ -12,7 +12,7 @@ export function ProfileButton() {
       to={ROUTES.profile}
       aria-label="Abrir perfil"
       title="Perfil"
-      className="size-9 shrink-0 overflow-hidden rounded-full ring-1 ring-foreground/15 outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+      className="block size-9 shrink-0 overflow-hidden rounded-full ring-1 ring-foreground/15 outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
     >
       <img src={profile?.photo ?? DEFAULT_PHOTO_URL} alt="" className="size-full object-cover" />
     </Link>

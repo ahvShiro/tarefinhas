@@ -2,12 +2,16 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react
 import {
   PHOTOS_AVAILABLE,
   PhotoStoreError,
+  archiveStepPhotos,
   deletePhoto as removePhoto,
+  dropStepPhotos,
   fetchPhotoBytes,
   listPhotos,
   uploadPhoto,
 } from '@/models/repositories/photoStore'
-import { MAX_PHOTO_BYTES, type TaskPhoto } from '@/models/taskPhoto'
+import type { MainTask } from '@/models/mainTask'
+import type { MiniTask } from '@/models/miniTask'
+import { MAX_PHOTO_BYTES, archivedStepOf, type TaskPhoto } from '@/models/taskPhoto'
 import { downloadBlob } from '@/lib/download'
 import { createZip } from '@/lib/zip'
 import { PhotosContext, type PhotoDownload, type PhotosContextValue, type UploadPhotosResult } from './photosContext'
@@ -84,6 +88,30 @@ export function PhotosProvider({ children }: { children: ReactNode }) {
     return { ok: true }
   }, [])
 
+  // Only steps that have photos call the server.
+  const settleDeletedSteps = useCallback(
+    async (steps: { miniTask: MiniTask; mainTask: MainTask }[]): Promise<UploadPhotosResult> => {
+      const withPhotos = new Set(photos.map((photo) => photo.miniTaskId))
+      for (const { miniTask, mainTask } of steps) {
+        if (!withPhotos.has(miniTask.id)) continue
+        try {
+          if (miniTask.done) {
+            const archived = archivedStepOf(miniTask, mainTask)
+            await archiveStepPhotos(miniTask.id, archived)
+            setPhotos((list) => list.map((photo) => (photo.miniTaskId === miniTask.id ? { ...photo, archived } : photo)))
+          } else {
+            await dropStepPhotos(miniTask.id)
+            setPhotos((list) => list.filter((photo) => photo.miniTaskId !== miniTask.id))
+          }
+        } catch (error) {
+          return { ok: false, message: messageOf(error) }
+        }
+      }
+      return { ok: true }
+    },
+    [photos],
+  )
+
   const downloadPhotos = useCallback(async (files: PhotoDownload[], zipName: string): Promise<UploadPhotosResult> => {
     try {
       const contents = await Promise.all(
@@ -106,9 +134,10 @@ export function PhotosProvider({ children }: { children: ReactNode }) {
       uploadPhotos,
       deletePhoto,
       deletePhotos,
+      settleDeletedSteps,
       downloadPhotos,
     }),
-    [loading, loadError, photos, photosOf, uploadPhotos, deletePhoto, deletePhotos, downloadPhotos],
+    [loading, loadError, photos, photosOf, uploadPhotos, deletePhoto, deletePhotos, settleDeletedSteps, downloadPhotos],
   )
 
   return <PhotosContext.Provider value={value}>{children}</PhotosContext.Provider>

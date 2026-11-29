@@ -83,6 +83,7 @@ export function createApiTaskRepository(): TaskRepository {
           description: input.description,
           deadlineDays: input.deadlineDays ?? null,
           effort: input.effort,
+          color: input.color ?? null,
           miniTasks: input.steps.map((text) => ({ text })),
         },
       })

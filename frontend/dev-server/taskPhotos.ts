@@ -17,6 +17,20 @@ const TOKEN_COOKIE = 'tarefinhas_token'
 const ACCOUNT_CACHE_MS = 60_000
 const ID_PATTERN = /^[A-Za-z0-9-]{1,64}$/
 
+/**
+ * A copy of the step and its MainTask, kept with the photos of a done step when the step is deleted, so the
+ * gallery still shows them (rule: photos of done steps stay; photos of steps not done go with the step).
+ */
+interface ArchivedStep {
+  stepText: string
+  stepPosition: number
+  mainTaskId: string
+  mainTaskName: string
+  mainTaskDescription: string
+  mainTaskColor: string
+  doneAt: string
+}
+
 /** One photo, as the app sees it. */
 interface PhotoRecord {
   id: string
@@ -24,11 +38,40 @@ interface PhotoRecord {
   contentType: string
   fileName: string
   createdAt: string
+  archived?: ArchivedStep
 }
 
 /** What the app gets: the record without the file name on disk. */
 function publicPhoto(record: PhotoRecord) {
-  return { id: record.id, miniTaskId: record.miniTaskId, contentType: record.contentType, createdAt: record.createdAt }
+  return {
+    id: record.id,
+    miniTaskId: record.miniTaskId,
+    contentType: record.contentType,
+    createdAt: record.createdAt,
+    ...(record.archived ? { archived: record.archived } : {}),
+  }
+}
+
+const COLOR_PATTERN = /^#[0-9a-fA-F]{3,8}$/
+
+/** The archived copy, checked field by field. Null when something is missing or too long. */
+function parseArchivedStep(data: unknown): ArchivedStep | null {
+  if (typeof data !== 'object' || data === null) return null
+  const value = data as Record<string, unknown>
+  const text = (key: string, max: number) =>
+    typeof value[key] === 'string' && (value[key] as string).length <= max ? (value[key] as string) : null
+  const stepText = text('stepText', 500)
+  const mainTaskId = text('mainTaskId', 64)
+  const mainTaskName = text('mainTaskName', 500)
+  const mainTaskDescription = text('mainTaskDescription', 5000)
+  const mainTaskColor = text('mainTaskColor', 16)
+  const doneAt = text('doneAt', 40)
+  const stepPosition = value.stepPosition
+  if (stepText === null || mainTaskId === null || !ID_PATTERN.test(mainTaskId) || mainTaskName === null) return null
+  if (mainTaskDescription === null || mainTaskColor === null || !COLOR_PATTERN.test(mainTaskColor)) return null
+  if (doneAt === null || Number.isNaN(Date.parse(doneAt))) return null
+  if (typeof stepPosition !== 'number' || !Number.isInteger(stepPosition) || stepPosition < 0) return null
+  return { stepText, stepPosition, mainTaskId, mainTaskName, mainTaskDescription, mainTaskColor, doneAt }
 }
 
 const EXTENSIONS: Record<string, string> = {
@@ -144,6 +187,53 @@ export function taskPhotos(): Plugin {
           await writeFile(path.join(folderOf(accountId), record.fileName), bytes)
           await changeIndex(accountId, async (records) => [[...records, record], undefined])
           return sendJson(response, 201, { ok: true, photo: publicPhoto(record) })
+        }
+
+        // /step/<miniTaskId>/archive and /step/<miniTaskId>: what happens to a step's photos when the step goes.
+        if (parts[0] === 'step' && parts.length >= 2) {
+          const miniTaskId = parts[1]
+          if (!ID_PATTERN.test(miniTaskId)) return sendJson(response, 404, { ok: false, error: 'not-found' })
+
+          // POST /step/<id>/archive : the step was done; keep its photos with a copy of the step and task.
+          if (parts.length === 3 && parts[2] === 'archive' && request.method === 'POST') {
+            if (!(request.headers['content-type'] ?? '').startsWith('application/json')) {
+              return sendJson(response, 415, { ok: false, error: 'json-only' })
+            }
+            const raw = await readBody(request, 16 * 1024)
+            if (raw === null) return sendJson(response, 413, { ok: false, error: 'too-large' })
+            let data: unknown
+            try {
+              data = JSON.parse(raw.toString('utf-8'))
+            } catch {
+              return sendJson(response, 400, { ok: false, error: 'invalid-json' })
+            }
+            const archived = parseArchivedStep(data)
+            if (archived === null) return sendJson(response, 400, { ok: false, error: 'invalid-archive' })
+            const count = await changeIndex(accountId, async (records) => {
+              let changed = 0
+              const next = records.map((record) => {
+                if (record.miniTaskId !== miniTaskId) return record
+                changed += 1
+                return { ...record, archived }
+              })
+              return [next, changed]
+            })
+            return sendJson(response, 200, { ok: true, archived: count })
+          }
+
+          // DELETE /step/<id> : the step was not done; its photos go with it.
+          if (parts.length === 2 && request.method === 'DELETE') {
+            const removed = await changeIndex(accountId, async (records) => [
+              records.filter((record) => record.miniTaskId !== miniTaskId),
+              records.filter((record) => record.miniTaskId === miniTaskId),
+            ])
+            await Promise.all(
+              removed.map((record) => rm(path.join(folderOf(accountId), record.fileName), { force: true })),
+            )
+            return sendJson(response, 200, { ok: true, deleted: removed.length })
+          }
+
+          return sendJson(response, 405, { ok: false, error: 'method-not-allowed' })
         }
 
         const id = parts[0]

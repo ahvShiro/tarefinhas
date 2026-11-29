@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { CheckIcon, DownloadIcon, Loader2Icon, Trash2Icon, XIcon } from 'lucide-react'
 import { Link } from 'react-router'
+import { AppBottomNav } from '@/components/AppBottomNav'
 import { AppBrand } from '@/components/AppBrand'
 import { DeletePhotosDialog, MissingPhotosDialog } from '@/components/GalleryDialogs'
 import { GalleryToolbar } from '@/components/GalleryToolbar'
@@ -10,6 +11,7 @@ import { ProfileButton } from '@/components/ProfileButton'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { usePhotos } from '@/controllers/usePhotos'
 import { useTasks } from '@/controllers/useTasks'
+import { useToast } from '@/controllers/useToast'
 import { cn } from '@/lib/utils'
 import { photoUrl } from '@/models/repositories/photoStore'
 import {
@@ -26,7 +28,7 @@ import {
   type GalleryFilters,
   type GallerySort,
 } from '@/models/taskPhoto'
-import { ROUTES } from './routes'
+import { PROGRESS_LINK, ROUTES } from './routes'
 
 /**
  * The gallery: the photos of every step that is done, loose like Pinterest. Search, filter by date,
@@ -47,6 +49,7 @@ export function GalleryView() {
   const [busy, setBusy] = useState(false)
   const [actionError, setActionError] = useState<string | null>(null)
   const columnCount = useColumnCount()
+  const { toast } = useToast()
 
   const entries = useMemo(() => galleryEntries(photos, miniTasks, getMainTask), [photos, miniTasks, getMainTask])
   const shown = useMemo(() => sortGallery(filterGallery(entries, filters), sort), [entries, filters, sort])
@@ -90,6 +93,7 @@ export function GalleryView() {
     )
     setBusy(false)
     if (!result.ok) setActionError(result.message)
+    else toast(items.length === 1 ? 'Download da foto começou.' : `Download de ${items.length} fotos (.zip) começou.`)
   }
 
   async function confirmDelete() {
@@ -105,12 +109,13 @@ export function GalleryView() {
     setBusy(false)
     setSelected((current) => new Set([...current].filter((id) => !ids.includes(id))))
     if (!result.ok) setActionError(result.message)
+    else toast(ids.length === 1 ? 'Foto apagada.' : `${ids.length} fotos apagadas.`)
   }
 
   const ready = available && !tasksLoading && !photosLoading && !loadFailed && !loadError
 
   return (
-    <div className="flex min-h-dvh flex-col gap-4 p-3 pb-24">
+    <div className="flex min-h-dvh flex-col gap-4 p-3 pb-40 md:pb-24">
       <header className="flex items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <AppBrand />
@@ -122,13 +127,21 @@ export function GalleryView() {
           )}
         </div>
         <div className="flex items-center gap-2">
-          <Link to={ROUTES.tasks} className={buttonVariants({ variant: 'outline' })}>
-            Visão geral
-          </Link>
-          <Link to={ROUTES.pick} className={buttonVariants({ variant: 'outline' })}>
-            Escolher tarefas do dia
-          </Link>
-          <ProfileButton />
+          {/* On phones the bottom menu has these. */}
+          <div className="hidden items-center gap-2 md:flex">
+            <Link to={ROUTES.tasks} className={buttonVariants({ variant: 'outline' })}>
+              Visão geral
+            </Link>
+            <Link to={ROUTES.pick} className={buttonVariants({ variant: 'outline' })}>
+              Escolher tarefas do dia
+            </Link>
+            <Link to={PROGRESS_LINK} className={buttonVariants({ variant: 'outline' })}>
+              Progresso
+            </Link>
+          </div>
+          <div className="hidden md:block">
+            <ProfileButton />
+          </div>
         </div>
       </header>
 
@@ -197,7 +210,7 @@ export function GalleryView() {
         ))}
 
       {selecting && ready && (
-        <div className="fixed inset-x-3 bottom-3 z-40 mx-auto flex max-w-2xl flex-wrap items-center gap-2 rounded-2xl border bg-popover p-2 pl-4 shadow-lg">
+        <div className="fixed inset-x-3 bottom-20 z-40 mx-auto md:bottom-3 flex max-w-2xl flex-wrap items-center gap-2 rounded-2xl border bg-popover p-2 pl-4 shadow-lg">
           <span className="text-sm font-medium">
             {selectedShown.length === 0
               ? 'Toque nas fotos para selecionar'
@@ -245,13 +258,21 @@ export function GalleryView() {
       <GalleryViewer
         entry={open}
         carousel={carousel}
-        steps={open ? miniTasks.filter((miniTask) => miniTask.mainTaskId === open.mainTask.id) : []}
+        steps={
+          !open
+            ? []
+            : open.archived
+              ? // The task was deleted: its steps are the ones whose photos stayed.
+                [...new Map(carousel.map((entry) => [entry.miniTask.id, entry.miniTask])).values()]
+              : miniTasks.filter((miniTask) => miniTask.mainTaskId === open.mainTask.id)
+        }
         busy={busy}
         onSelect={setOpenPhotoId}
         onDownloadTask={() => open && void download(carousel, open.mainTask.name)}
         onDelete={(photoId) => setToDelete([photoId])}
         onClose={() => setOpenPhotoId(null)}
       />
+      <AppBottomNav />
       <MissingPhotosDialog open={missingOpen} steps={missing} onClose={() => setMissingOpen(false)} />
       <DeletePhotosDialog count={toDelete.length} onConfirm={() => void confirmDelete()} onClose={() => setToDelete([])} />
     </div>

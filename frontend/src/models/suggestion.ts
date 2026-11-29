@@ -75,3 +75,27 @@ export function effortSentence(byEffort: Record<Effort, number>): string {
   if (parts.length <= 1) return parts.join('')
   return `${parts.slice(0, -1).join(', ')} e ${parts[parts.length - 1]}`
 }
+
+/** What the deck may suggest. Empty lists mean "all". */
+export interface DeckFilter {
+  efforts: Effort[]
+  mainTaskIds: string[]
+}
+
+export const EMPTY_DECK_FILTER: DeckFilter = { efforts: [], mainTaskIds: [] }
+
+export function hasDeckFilter(filter: DeckFilter): boolean {
+  return filter.efforts.length > 0 || filter.mainTaskIds.length > 0
+}
+
+/** True when the step passes the deck filter (by the effort and the id of its MainTask). */
+export function matchesDeckFilter(miniTask: MiniTask, mainTask: MainTask | undefined, filter: DeckFilter): boolean {
+  if (filter.mainTaskIds.length > 0 && !filter.mainTaskIds.includes(miniTask.mainTaskId)) return false
+  if (filter.efforts.length > 0 && !filter.efforts.includes(mainTask?.effort ?? DEFAULT_EFFORT)) return false
+  return true
+}
+
+/** How many steps of a MainTask are not done yet (the one on the card included). */
+export function stepsLeftOf(mainTaskId: string, miniTasks: MiniTask[]): number {
+  return miniTasks.filter((miniTask) => miniTask.mainTaskId === mainTaskId && !miniTask.done).length
+}

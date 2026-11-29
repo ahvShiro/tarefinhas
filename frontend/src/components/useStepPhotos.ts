@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { usePhotos } from '@/controllers/usePhotos'
+import { useToast } from '@/controllers/useToast'
 import type { MiniTask } from '@/models/miniTask'
 
 /** State shared by the "Enviar foto" button (top of the dialog) and the photo list (in the body). */
@@ -19,6 +20,7 @@ export function useStepPhotos(miniTask: MiniTask): StepPhotosState {
   const { available, loading, loadError, uploadPhotos, deletePhoto } = usePhotos()
   const [sending, setSending] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const { toast } = useToast()
 
   async function send(files: File[]) {
     if (files.length === 0) return
@@ -27,6 +29,7 @@ export function useStepPhotos(miniTask: MiniTask): StepPhotosState {
     const result = await uploadPhotos(miniTask.id, files)
     setSending(false)
     if (!result.ok) setError(result.message)
+    else toast(files.length === 1 ? 'Foto enviada.' : `${files.length} fotos enviadas.`)
   }
 
   async function remove(photoId: string) {

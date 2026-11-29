@@ -149,6 +149,12 @@ export function GalleryViewer({
           </div>
 
           <aside className="flex min-w-0 flex-col gap-4 p-4 md:overflow-y-auto">
+            {entry.archived && (
+              <p className="rounded-md bg-muted/60 px-3 py-2 text-xs text-muted-foreground">
+                Este passo foi excluído. A foto ficou porque ele estava concluído.
+              </p>
+            )}
+
             {entry.mainTask.description ? (
               <div className="flex flex-col gap-1">
                 <p className="text-xs font-medium text-muted-foreground">Sobre a tarefa</p>

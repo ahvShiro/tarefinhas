@@ -1,38 +1,49 @@
-import { useRef, useState, type ChangeEvent, type FormEvent } from 'react'
-import { Link, useNavigate } from 'react-router'
+import { CheckCheckIcon, HistoryIcon, LogOutIcon, TrendingUpIcon, UserRoundCogIcon, type LucideIcon } from 'lucide-react'
+import { Link, useNavigate, useSearchParams } from 'react-router'
+import { AppBottomNav } from '@/components/AppBottomNav'
 import { AppBrand } from '@/components/AppBrand'
-import { PhotoError, photoFromFile } from '@/components/profilePhoto'
 import { DeleteAccountSection, PasswordForm } from '@/components/AccountSettings'
+import { BankHistorySection } from '@/components/BankHistorySection'
+import { CompletedSection } from '@/components/CompletedSection'
+import { PreferencesForm } from '@/components/PreferencesForm'
+import { ProfileHero } from '@/components/ProfileHero'
+import { ProgressTiles } from '@/components/ProgressTiles'
 import { Button, buttonVariants } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
 import { useAuth } from '@/controllers/useAuth'
+import { cn } from '@/lib/utils'
 import { DEFAULT_PHOTO_URL } from '@/models/profile'
-import { ROUTES } from './routes'
+import { PROGRESS_LINK, ROUTES } from './routes'
+
+const CARD = 'flex w-full flex-col gap-3 rounded-lg border bg-card p-4'
+
+/** The tabs of the profile; "Conta" (with the photo large) opens first. The id goes in the address (`?aba=`). */
+const TABS: { id: string; label: string; icon: LucideIcon; description: string }[] = [
+  { id: 'conta', label: 'Conta', icon: UserRoundCogIcon, description: 'Sua foto, seu nome, as preferências e a senha.' },
+  { id: 'progresso', label: 'Progresso', icon: TrendingUpIcon, description: 'Como estão as suas tarefinhas.' },
+  {
+    id: 'concluidas',
+    label: 'Concluídas',
+    icon: CheckCheckIcon,
+    description: 'Os passos feitos, uma semana por vez. Clique numa tarefa ou num passo para ver mais.',
+  },
+  {
+    id: 'historico',
+    label: 'Histórico',
+    icon: HistoryIcon,
+    description: 'O que estava no banco de tarefas num dia do passado.',
+  },
+]
 
 /**
- * The profile screen: photo, name and e-mail, change of name, links to the other screens, and
- * sign-out. It opens only for a person who is in (see RequireAuth). More profile functions will come here later.
+ * The profile: a side panel (small photo and name, the tabs, "Sair") and the content of the tab picked, using the
+ * width of the screen. "Conta" opens first, with the photo large in the middle. On a phone the panel goes on top and
+ * the tabs become a row.
  */
 export function ProfileView() {
-  const { profile, signOut, setProfilePhoto } = useAuth()
+  const { profile, signOut } = useAuth()
   const navigate = useNavigate()
-  const [message, setMessage] = useState<string | null>(null)
-  const fileInput = useRef<HTMLInputElement>(null)
-  const photoUrl = profile?.photo ?? DEFAULT_PHOTO_URL
-
-  async function handleFile(event: ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0]
-    // Clear the field, so choosing the same file again still fires the event.
-    event.target.value = ''
-    if (!file) return
-    try {
-      const photo = await photoFromFile(file)
-      setMessage(setProfilePhoto(photo) ? null : 'Não foi possível salvar a foto neste navegador.')
-    } catch (error) {
-      setMessage(error instanceof PhotoError ? error.message : 'Não foi possível usar essa imagem.')
-    }
-  }
+  const [params, setParams] = useSearchParams()
+  const tab = TABS.find((item) => item.id === params.get('aba')) ?? TABS[0]
 
   async function handleSignOut() {
     await signOut()
@@ -43,126 +54,104 @@ export function ProfileView() {
   if (!profile) return null
 
   return (
-    <div className="flex min-h-dvh flex-col gap-3 p-3">
+    <div className="flex min-h-dvh flex-col gap-3 p-3 pb-20 md:pb-3">
       <header className="flex items-center justify-between">
         <AppBrand />
         <div className="flex items-center gap-2">
-          <Link to={ROUTES.tasks} className={buttonVariants({ variant: 'outline' })}>
-            Visão geral
-          </Link>
-          <Link to={ROUTES.pick} className={buttonVariants({ variant: 'outline' })}>
-            Escolher tarefas do dia
-          </Link>
-          <Link to={ROUTES.gallery} className={buttonVariants({ variant: 'outline' })}>
-            Galeria
-          </Link>
+          {/* On phones the bottom menu has these. */}
+          <div className="hidden items-center gap-2 md:flex">
+            <Link to={ROUTES.tasks} className={buttonVariants({ variant: 'outline' })}>
+              Visão geral
+            </Link>
+            <Link to={ROUTES.pick} className={buttonVariants({ variant: 'outline' })}>
+              Escolher tarefas do dia
+            </Link>
+            <Link to={ROUTES.gallery} className={buttonVariants({ variant: 'outline' })}>
+              Galeria
+            </Link>
+            <Link to={PROGRESS_LINK} className={buttonVariants({ variant: 'outline' })}>
+              Progresso
+            </Link>
+          </div>
         </div>
       </header>
 
-      <main className="mx-auto flex w-full max-w-sm flex-1 flex-col items-center gap-6 pt-8 pb-8">
-        <h1 className="sr-only">Perfil</h1>
-
-        <div className="flex flex-col items-center gap-3 text-center">
-          <img
-            src={photoUrl}
-            alt={`Foto de ${profile.name}`}
-            className="size-36 rounded-full object-cover ring-1 ring-foreground/15"
-          />
-          <div className="min-w-0">
-            <p className="font-heading text-2xl font-semibold break-words">{profile.name}</p>
-            <p className="text-sm break-all text-muted-foreground">{profile.email}</p>
-          </div>
-          <div className="flex flex-wrap justify-center gap-2">
-            <input
-              ref={fileInput}
-              type="file"
-              accept="image/*"
-              className="sr-only"
-              tabIndex={-1}
-              aria-label="Escolher uma foto"
-              onChange={(event) => void handleFile(event)}
+      <div className="grid flex-1 grid-cols-[minmax(0,1fr)] content-start gap-4 lg:grid-cols-[15rem_minmax(0,1fr)] lg:gap-8">
+        <aside className="flex min-w-0 flex-col gap-4 lg:sticky lg:top-3 lg:self-start">
+          <div className="flex min-w-0 items-center gap-3">
+            <img
+              src={profile.photo ?? DEFAULT_PHOTO_URL}
+              alt=""
+              className="size-10 shrink-0 rounded-full object-cover ring-1 ring-foreground/15"
             />
-            <Button variant="outline" onClick={() => fileInput.current?.click()}>
-              Trocar foto
-            </Button>
-            {profile.photo && (
-              <Button
-                variant="ghost"
-                onClick={() => {
-                  setMessage(null)
-                  setProfilePhoto(undefined)
-                }}
-              >
-                Usar o gatinho
-              </Button>
-            )}
+            <div className="min-w-0">
+              <p className="truncate font-heading font-semibold">{profile.name}</p>
+              <p className="truncate text-xs text-muted-foreground">{profile.email}</p>
+            </div>
           </div>
-          {message && (
-            <p role="alert" className="text-xs text-destructive">
-              {message}
-            </p>
+
+          <nav aria-label="Seções do perfil" className="-mx-1 overflow-x-auto px-1 lg:mx-0 lg:overflow-visible lg:px-0">
+            <ul className="flex gap-1 lg:flex-col">
+              {TABS.map((item) => {
+                const Icon = item.icon
+                const active = item.id === tab.id
+                return (
+                  <li key={item.id} className="shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setParams({ aba: item.id }, { replace: true })}
+                      aria-current={active ? 'page' : undefined}
+                      className={cn(
+                        'flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm whitespace-nowrap outline-none focus-visible:ring-3 focus-visible:ring-ring/50 [&_svg]:size-4',
+                        active ? 'bg-primary font-medium text-primary-foreground' : 'text-muted-foreground hover:bg-muted hover:text-foreground',
+                      )}
+                    >
+                      <Icon />
+                      {item.label}
+                    </button>
+                  </li>
+                )
+              })}
+            </ul>
+          </nav>
+
+          {/* On a phone "Sair" is at the end of the "Conta" tab. */}
+          <div className="hidden lg:block">
+            <Button variant="outline" onClick={() => void handleSignOut()}>
+              <LogOutIcon />
+              Sair
+            </Button>
+          </div>
+        </aside>
+
+        <main className="flex min-w-0 flex-col gap-4 pb-6">
+          <div>
+            <h2 className="font-heading text-xl font-semibold">{tab.label}</h2>
+            <p className="text-sm text-muted-foreground">{tab.description}</p>
+          </div>
+
+          {tab.id === 'progresso' && <ProgressTiles />}
+          {tab.id === 'concluidas' && <CompletedSection />}
+          {tab.id === 'historico' && <BankHistorySection />}
+          {tab.id === 'conta' && <ProfileHero />}
+          {tab.id === 'conta' && (
+            <div className="grid items-start gap-4 lg:grid-cols-2">
+              <PreferencesForm className={CARD} />
+              <div className="flex flex-col gap-4">
+                <PasswordForm />
+                <DeleteAccountSection />
+                <div className="lg:hidden">
+                  <Button variant="outline" onClick={() => void handleSignOut()}>
+                    <LogOutIcon />
+                    Sair
+                  </Button>
+                </div>
+              </div>
+            </div>
           )}
-        </div>
-
-        <NameForm />
-        <PasswordForm />
-        <DeleteAccountSection />
-
-        <Button variant="outline" onClick={() => void handleSignOut()}>
-          Sair
-        </Button>
-      </main>
-    </div>
-  )
-}
-
-/** Change of the name. The field starts with the saved name; after saving, the two are the same. */
-function NameForm() {
-  const { profile, updateName } = useAuth()
-  const [name, setName] = useState(profile?.name ?? '')
-  const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null)
-  const [saving, setSaving] = useState(false)
-
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    setSaving(true)
-    try {
-      const result = await updateName(name)
-      setStatus(result.ok ? { ok: true, text: 'Nome salvo.' } : { ok: false, text: result.message })
-    } finally {
-      setSaving(false)
-    }
-  }
-
-  return (
-    <form noValidate onSubmit={(event) => void handleSubmit(event)} className="flex w-full flex-col gap-3 border-t pt-5">
-      <h2 className="font-heading font-medium">Nome</h2>
-      <div className="flex flex-col gap-1.5">
-        <Label htmlFor="profile-name">Seu nome</Label>
-        <Input
-          id="profile-name"
-          autoComplete="name"
-          value={name}
-          onChange={(event) => {
-            setName(event.target.value)
-            setStatus(null)
-          }}
-          aria-invalid={status?.ok === false}
-          aria-describedby="profile-name-status"
-        />
-        {status && (
-          <p
-            id="profile-name-status"
-            role={status.ok ? 'status' : undefined}
-            className={status.ok ? 'text-xs text-muted-foreground' : 'text-xs text-destructive'}
-          >
-            {status.text}
-          </p>
-        )}
+        </main>
       </div>
-      <Button type="submit" variant="outline" className="self-start" disabled={saving}>
-        Salvar nome
-      </Button>
-    </form>
+      <AppBottomNav />
+    </div>
   )
 }

@@ -14,17 +14,15 @@ import {
   parseFocusDays,
 } from '@/models/focus'
 import { getDeadline, type MainTask } from '@/models/mainTask'
+import { DEFAULT_DAY_START_HOUR } from '@/models/repositories/preferenceStore'
 import { hourSlotOf, type MiniTask } from '@/models/miniTask'
 import { dayDropId, slotDropId } from '@/views/dropTargets'
 import { DraggableMiniTask } from './DraggableMiniTask'
 import { cn } from '@/lib/utils'
 import { FocusSlot } from './FocusSlot'
 
-// The day starts at 06:00. 00:00 to 05:00 ("Madrugada") fold into one row that opens on a click.
-const DAY_START_HOUR = 6
-const EARLY_HOURS = Array.from({ length: DAY_START_HOUR }, (_, hour) => hour)
-const DAY_HOURS = Array.from({ length: 24 - DAY_START_HOUR }, (_, index) => DAY_START_HOUR + index)
-const FIRST_VISIBLE_HOUR = 8
+// The day starts at the hour of the preferences (06:00 by default). The hours before it ("Madrugada") fold into
+// one row that opens on a click. Starting at 00:00 means no folded row.
 
 interface FocusAreaProps {
   miniTasks: MiniTask[]
@@ -37,6 +35,8 @@ interface FocusAreaProps {
   onDayCountChange?: (dayCount: number) => void
   /** How many photos a step has (the photo mark on the card). */
   photoCountOf?: (miniTaskId: string) => number
+  /** Hour the day starts (preferences). The hours before it fold into one row. */
+  dayStartHour?: number
   /** True while "Em foco" fills the screen (the task bank is hidden). */
   expanded?: boolean
   onToggleExpanded?: () => void
@@ -64,6 +64,7 @@ export function FocusArea({
   initialDayCount = DEFAULT_FOCUS_DAYS,
   onDayCountChange,
   photoCountOf,
+  dayStartHour = DEFAULT_DAY_START_HOUR,
   expanded = false,
   onToggleExpanded,
 }: FocusAreaProps) {
@@ -71,10 +72,16 @@ export function FocusArea({
   const todayKey = format(now, 'yyyy-MM-dd')
   const nowLine = nowLinePosition(now)
   // Opens by itself when the panel is opened during the early hours, so the "now" line shows.
-  const [earlyOpen, setEarlyOpen] = useState(() => new Date().getHours() < DAY_START_HOUR)
+  const earlyHours = useMemo(() => Array.from({ length: dayStartHour }, (_, hour) => hour), [dayStartHour])
+  const dayHours = useMemo(
+    () => Array.from({ length: 24 - dayStartHour }, (_, index) => dayStartHour + index),
+    [dayStartHour],
+  )
+  const earlyName = dayStartHour === DEFAULT_DAY_START_HOUR ? 'Madrugada' : `Antes das ${hourLabel(dayStartHour)}`
+  const [earlyOpen, setEarlyOpen] = useState(() => new Date().getHours() < dayStartHour)
   // The panel opens on the morning, or on the hour before now when the day is past it (in the early hours, on now).
   const scrollHour =
-    nowLine.hour < DAY_START_HOUR ? Math.max(0, nowLine.hour - 1) : Math.max(FIRST_VISIBLE_HOUR, nowLine.hour - 1)
+    nowLine.hour < dayStartHour ? Math.max(0, nowLine.hour - 1) : Math.max(dayStartHour, nowLine.hour - 1)
   const scrollRef = useRef<HTMLDivElement>(null)
   const hourRowRef = useRef<HTMLDivElement>(null)
   const [dayCount, setDayCount] = useState(initialDayCount)
@@ -117,7 +124,7 @@ export function FocusArea({
 
   /** Steps planned for 00:00 to 05:00 of a day, shown on the folded row. */
   const earlyCount = (dayKey: string) =>
-    EARLY_HOURS.reduce((total, hour) => total + (bySlot.get(`${dayKey} ${hourLabel(hour)}`)?.length ?? 0), 0)
+    earlyHours.reduce((total, hour) => total + (bySlot.get(`${dayKey} ${hourLabel(hour)}`)?.length ?? 0), 0)
 
   const renderMiniTasks = (key: string) =>
     (bySlot.get(key) ?? []).map((miniTask) => {
@@ -209,15 +216,17 @@ export function FocusArea({
             </FocusSlot>
           ))}
 
+          {dayStartHour > 0 && (
+            <>
           <div className="sticky left-0 z-10 border-b bg-card">
             <button
               type="button"
               onClick={() => setEarlyOpen((open) => !open)}
               aria-expanded={earlyOpen}
               className="flex w-full items-center gap-0.5 px-1 py-1 text-left text-[10px] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring [&_svg]:size-3"
-              title={earlyOpen ? 'Recolher 00:00 a 05:00' : 'Mostrar 00:00 a 05:00'}
+              title={`${earlyOpen ? 'Recolher' : 'Mostrar'} 00:00 a ${hourLabel(dayStartHour - 1)}`}
             >
-              Madrugada
+              {earlyName}
               {earlyOpen ? <ChevronUpIcon /> : <ChevronDownIcon />}
             </button>
           </div>
@@ -228,7 +237,7 @@ export function FocusArea({
                 key={day.key}
                 type="button"
                 onClick={() => setEarlyOpen((open) => !open)}
-                aria-label={`${day.label}, madrugada: ${count === 1 ? '1 passo' : `${count} passos`}. ${earlyOpen ? 'Recolher' : 'Mostrar'}`}
+                aria-label={`${day.label}, ${earlyName.toLowerCase()}: ${count === 1 ? '1 passo' : `${count} passos`}. ${earlyOpen ? 'Recolher' : 'Mostrar'}`}
                 className="border-b border-l bg-muted/40 px-2 py-1 text-left text-[10px] text-muted-foreground outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
               >
                 {count > 0 && (
@@ -239,14 +248,16 @@ export function FocusArea({
               </button>
             )
           })}
+            </>
+          )}
 
-          {(earlyOpen ? [...EARLY_HOURS, ...DAY_HOURS] : DAY_HOURS).map((hour) => (
+          {(earlyOpen ? [...earlyHours, ...dayHours] : dayHours).map((hour) => (
             <div key={hour} className="contents">
               <div
                 ref={hour === scrollHour ? hourRowRef : undefined}
                 className={cn(
                   'sticky left-0 z-10 border-b bg-card px-1 py-1 text-[10px] text-muted-foreground',
-                  hour < DAY_START_HOUR && 'bg-muted/60',
+                  hour < dayStartHour && 'bg-muted/60',
                   hour === nowLine.hour && 'font-semibold text-red-600',
                 )}
               >
@@ -257,7 +268,7 @@ export function FocusArea({
                   key={day.key}
                   dropId={slotDropId(day.key, hour)}
                   label={`${day.label}, ${hourLabel(hour)}`}
-                  className={cn('border-l', hour < DAY_START_HOUR && 'bg-muted/30')}
+                  className={cn('border-l', hour < dayStartHour && 'bg-muted/30')}
                   nowFraction={day.key === todayKey && hour === nowLine.hour ? nowLine.fraction : undefined}
                 >
                   {renderMiniTasks(`${day.key} ${hourLabel(hour)}`)}

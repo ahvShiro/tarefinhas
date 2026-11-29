@@ -6,6 +6,14 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#ffffff" />
     <title>Tarefinhas</title>
+    <script>
+      // Same key and rules as src/models/theme.ts: dark before the first paint, so the screen does not flash light.
+      try {
+        var saved = localStorage.getItem('tarefinhas.theme')
+        var dark = saved === 'dark' || (saved === 'system' && matchMedia('(prefers-color-scheme: dark)').matches)
+        if (dark) document.documentElement.classList.add('dark')
+      } catch (error) {}
+    </script>
   </head>
   <body>
     <div id="root"></div>

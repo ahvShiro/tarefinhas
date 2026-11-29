@@ -26,6 +26,11 @@ public final class ColorPalette {
 
     private ColorPalette() {}
 
+    /** True when the color (any letter case) is one of COLORS. */
+    public static boolean contains(String color) {
+        return color != null && COLORS.contains(color.toLowerCase(java.util.Locale.ROOT));
+    }
+
     public static String pickRandomColor() {
         return COLORS.get(ThreadLocalRandom.current().nextInt(COLORS.size()));
     }

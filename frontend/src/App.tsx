@@ -5,6 +5,7 @@ import { RequireAuth } from '@/components/RequireAuth'
 import { usePreviewBubbleTheme } from '@/controllers/bubbleThemePreview'
 import { PhotosProvider } from '@/controllers/PhotosProvider'
 import { TasksProvider } from '@/controllers/TasksProvider'
+import { ToastProvider } from '@/controllers/ToastProvider'
 import { GalleryView } from '@/views/GalleryView'
 import { HomeView } from '@/views/HomeView'
 import { OverviewView } from '@/views/OverviewView'
@@ -25,6 +26,7 @@ function HomeScreen() {
 
 export default function App() {
   return (
+    <ToastProvider>
     <BrowserRouter>
       <AuthProvider>
         <Routes>
@@ -69,7 +71,11 @@ export default function App() {
             path={ROUTES.profile}
             element={
               <RequireAuth>
-                <ProfileView />
+                <TasksProvider>
+                  <PhotosProvider>
+                    <ProfileView />
+                  </PhotosProvider>
+                </TasksProvider>
               </RequireAuth>
             }
           />
@@ -87,5 +93,6 @@ export default function App() {
         </Routes>
       </AuthProvider>
     </BrowserRouter>
+    </ToastProvider>
   )
 }

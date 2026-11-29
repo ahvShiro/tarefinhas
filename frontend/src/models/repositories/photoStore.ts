@@ -1,4 +1,4 @@
-import type { TaskPhoto } from '../taskPhoto'
+import type { ArchivedStep, TaskPhoto } from '../taskPhoto'
 
 // For now the photos live on this computer, saved by the dev server (`dev-server/taskPhotos.ts`). The account is
 // the one in the login cookie. When the backend gets photo routes, only this file changes.
@@ -76,4 +76,18 @@ export async function fetchPhotoBytes(photoId: string): Promise<Uint8Array> {
   }
   if (!response.ok) throw new PhotoStoreError(response.status, 'Uma das fotos não foi encontrada.')
   return new Uint8Array(await response.arrayBuffer())
+}
+
+/** The step was done and is being deleted: keep its photos with a copy of the step and task. */
+export async function archiveStepPhotos(miniTaskId: string, archived: ArchivedStep): Promise<void> {
+  await call(`/step/${encodeURIComponent(miniTaskId)}/archive`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(archived),
+  })
+}
+
+/** The step was not done and is being deleted: its photos go with it. */
+export async function dropStepPhotos(miniTaskId: string): Promise<void> {
+  await call(`/step/${encodeURIComponent(miniTaskId)}`, { method: 'DELETE' })
 }

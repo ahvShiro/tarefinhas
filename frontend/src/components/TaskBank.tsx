@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { FileDownIcon, FocusIcon, MinusIcon, PlusIcon, SearchIcon } from 'lucide-react'
 import { useDndMonitor, useDraggable, useDroppable, type DragMoveEvent, type DragStartEvent } from '@dnd-kit/core'
 import {
@@ -15,12 +15,13 @@ import {
 } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
 import { Button } from '@/components/ui/button'
-import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
 import { matchBank } from '@/models/bankSearch'
+import { DRAFT_ID, draftAsTasks, type DraftTask } from '@/models/draftTask'
 import { downloadBlob, textFile } from '@/lib/download'
 import { bankAsText, bankFileName } from '@/models/exportTasks'
+import { useToast } from '@/controllers/useToast'
 import { buildBankGraph, type BankGraphNode } from '@/models/bankGraph'
 import type { MainTask } from '@/models/mainTask'
 import { isInTaskBank, type MiniTask } from '@/models/miniTask'
@@ -52,7 +53,7 @@ type MainTaskNodeData = {
 
 type MainTaskNode = Node<MainTaskNodeData, 'mainTask'>
 
-type BankNode = MiniTaskNode | MainTaskNode
+type BankNode = MiniTaskNode | MainTaskNode | Node<{ name: string; color: string }, 'draftMain'> | Node<{ text: string; color: string }, 'draftStep'>
 
 // Collision radius: half the card width plus a margin, so cards never overlap.
 const MINI_TASK_RADIUS = 100 // `w-44` card: 176 px
@@ -117,7 +118,48 @@ function MainTaskNodeView({ id, data }: NodeProps<MainTaskNode>) {
   )
 }
 
-const nodeTypes = { miniTask: MiniTaskNodeView, mainTask: MainTaskNodeView }
+type DraftMainNode = Node<{ name: string; color: string }, 'draftMain'>
+type DraftStepNode = Node<{ text: string; color: string }, 'draftStep'>
+
+/** The task being written in the side panel: dashed and "breathing", it takes shape while the person types. */
+function DraftMainNodeView({ data }: NodeProps<DraftMainNode>) {
+  return (
+    <>
+      <Handle type="target" position={Position.Left} isConnectable={false} style={centerHandle} />
+      <div
+        aria-label={`Rascunho da tarefa: ${data.name}`}
+        className="draft-breathe pointer-events-none w-60 rounded-xl border-2 border-dashed px-4 py-3 text-center font-heading text-base font-semibold break-words shadow-md"
+        style={{ borderColor: data.color, backgroundColor: `color-mix(in srgb, ${data.color} 30%, var(--card))` }}
+      >
+        {data.name}
+      </div>
+      <Handle type="source" position={Position.Right} isConnectable={false} style={centerHandle} />
+    </>
+  )
+}
+
+/** A step of the draft: pops in when the person starts writing it. */
+function DraftStepNodeView({ data }: NodeProps<DraftStepNode>) {
+  return (
+    <>
+      <Handle type="target" position={Position.Left} isConnectable={false} style={centerHandle} />
+      <div
+        className="pointer-events-none w-44 rounded-lg border-2 border-dashed px-3 py-2 text-sm break-words shadow-sm animate-in fade-in-0 zoom-in-50 duration-300 motion-reduce:animate-none"
+        style={{ borderColor: data.color, backgroundColor: `color-mix(in srgb, ${data.color} 12%, var(--card))` }}
+      >
+        {data.text}
+      </div>
+      <Handle type="source" position={Position.Right} isConnectable={false} style={centerHandle} />
+    </>
+  )
+}
+
+const nodeTypes = {
+  miniTask: MiniTaskNodeView,
+  mainTask: MainTaskNodeView,
+  draftMain: DraftMainNodeView,
+  draftStep: DraftStepNodeView,
+}
 
 const FIT_OPTIONS = { padding: 0.2, maxZoom: 1 }
 
@@ -126,6 +168,12 @@ interface TaskBankProps {
   miniTasks: MiniTask[]
   onOpen: (miniTaskId: string) => void
   onToggleDone: (miniTaskId: string) => void
+  /** The task being written in the side panel, drawn in the bank while it takes shape. */
+  draft?: DraftTask | null
+  /** The draft just saved: the real task with this name and color is born where the draft was. */
+  landing?: { name: string; color: string } | null
+  /** The "Nova tarefa" side panel, shown on the right of the bank. */
+  sidePanel?: ReactNode
 }
 
 interface TaskBankGraphProps extends TaskBankProps {
@@ -141,10 +189,23 @@ interface Held {
   overBank: boolean
 }
 
-function TaskBankGraph({ mainTasks, miniTasks, onOpen, onToggleDone, highlight, fitRequest }: TaskBankGraphProps) {
+function TaskBankGraph({
+  mainTasks,
+  miniTasks,
+  onOpen,
+  onToggleDone,
+  highlight,
+  fitRequest,
+  draft,
+  landing,
+}: TaskBankGraphProps) {
   const { fitView, screenToFlowPosition, zoomIn, zoomOut } = useReactFlow()
   const reducedMotion = usePrefersReducedMotion()
-  const graph = useMemo(() => buildBankGraph(mainTasks, miniTasks), [mainTasks, miniTasks])
+  const graph = useMemo(() => {
+    if (!draft) return buildBankGraph(mainTasks, miniTasks)
+    const preview = draftAsTasks(draft)
+    return buildBankGraph([...mainTasks, preview.mainTask], [...miniTasks, ...preview.miniTasks], DRAFT_ID)
+  }, [mainTasks, miniTasks, draft])
   const shape = useMemo(
     () => ({ nodes: graph.nodes.map((node) => ({ id: node.id, radius: radiusOf(node) })), links: graph.links }),
     [graph],
@@ -159,6 +220,51 @@ function TaskBankGraph({ mainTasks, miniTasks, onOpen, onToggleDone, highlight, 
   }, [fitView, shape.nodes.length])
 
   const { positions, pin, release, spawnAt } = useBankSimulation(shape, { reducedMotion, onSettle })
+
+  // Where the draft is now (its card and its steps, in order), so the saved task can be born there.
+  const draftPlace = useRef<{ main?: Point; steps: Point[] }>({ steps: [] })
+  useEffect(() => {
+    if (!draft) return
+    const steps = graph.nodes
+      .filter((node) => node.kind === 'miniTask' && node.miniTask.mainTaskId === DRAFT_ID)
+      .flatMap((node) => (node.kind === 'miniTask' ? [{ position: node.miniTask.position, point: positions.get(node.id) }] : []))
+      .sort((a, b) => a.position - b.position)
+      .flatMap((item) => (item.point ? [item.point] : []))
+    draftPlace.current = { main: positions.get(`main:${DRAFT_ID}`), steps }
+  }, [draft, graph, positions])
+
+  // The saved task appears where its draft was: before the physics places the new nodes (layout effects run
+  // before the simulation's effect), each one gets the spot of the draft node it replaces.
+  const knownMainIds = useRef(new Set<string>())
+  useLayoutEffect(() => {
+    const mainNodes = graph.nodes.filter((node) => node.kind === 'mainTask')
+    const fresh = mainNodes.filter((node) => !knownMainIds.current.has(node.id))
+    knownMainIds.current = new Set(mainNodes.map((node) => node.id))
+    const place = draftPlace.current
+    if (!landing || !place.main) return
+    for (const node of fresh) {
+      if (node.kind !== 'mainTask' || node.mainTask.id === DRAFT_ID) continue
+      if (node.mainTask.name.trim() !== landing.name.trim() || node.color !== landing.color) continue
+      spawnAt(node.id, place.main)
+      graph.nodes
+        .filter((step) => step.kind === 'miniTask' && step.miniTask.mainTaskId === node.mainTask.id)
+        .flatMap((step) => (step.kind === 'miniTask' ? [step] : []))
+        .sort((a, b) => a.miniTask.position - b.miniTask.position)
+        .forEach((step, index) => {
+          const main = place.main
+          const spot = place.steps[index] ?? (main ? { x: main.x + 40 * (index + 1), y: main.y + 60 } : undefined)
+          if (spot) spawnAt(step.id, spot)
+        })
+    }
+  }, [graph, landing, spawnAt])
+
+  // When the side panel opens, the camera frames the bank with the new draft in it.
+  const hasDraft = Boolean(draft)
+  useEffect(() => {
+    if (!hasDraft) return
+    const timer = window.setTimeout(() => void fitView({ ...FIT_OPTIONS, duration: 400 }), 250)
+    return () => window.clearTimeout(timer)
+  }, [hasDraft, fitView])
   const [held, setHeld] = useState<Held | null>(null)
   // Card sizes measured by React Flow. It hides a node until it has a size, and every physics tick passes new
   // node objects, so the sizes must go back into them.
@@ -222,6 +328,28 @@ function TaskBankGraph({ mainTasks, miniTasks, onOpen, onToggleDone, highlight, 
       graph.nodes.flatMap((node): BankNode[] => {
         const position = positions.get(node.id)
         if (!position) return []
+        if (node.kind === 'mainTask' && node.mainTask.id === DRAFT_ID) {
+          return [
+            {
+              id: node.id,
+              type: 'draftMain',
+              position,
+              measured: measured[node.id],
+              data: { name: node.mainTask.name, color: node.color },
+            },
+          ]
+        }
+        if (node.kind === 'miniTask' && node.miniTask.mainTaskId === DRAFT_ID) {
+          return [
+            {
+              id: node.id,
+              type: 'draftStep',
+              position,
+              measured: measured[node.id],
+              data: { text: node.miniTask.text, color: node.color },
+            },
+          ]
+        }
         if (node.kind === 'mainTask') {
           return [
             {
@@ -326,19 +454,19 @@ function TaskBankGraph({ mainTasks, miniTasks, onOpen, onToggleDone, highlight, 
 export function TaskBank(props: TaskBankProps) {
   const { setNodeRef, isOver } = useDroppable({ id: TASK_BANK_DROP_ID })
   const [query, setQuery] = useState('')
-  const [hideDone, setHideDone] = useState(false)
   const [fitRequest, setFitRequest] = useState(0)
 
-  const miniTasks = useMemo(
-    () => (hideDone ? props.miniTasks.filter((miniTask) => !miniTask.done) : props.miniTasks),
-    [hideDone, props.miniTasks],
-  )
+  // The screen passes only steps not done (done ones go to "Concluídas" in the profile).
+  const miniTasks = props.miniTasks
   const highlight = useMemo(() => matchBank(query, props.mainTasks, miniTasks), [query, props.mainTasks, miniTasks])
   const isEmpty = !miniTasks.some(isInTaskBank)
   const nothingFound = highlight !== null && highlight.size === 0
 
+  const { toast } = useToast()
   function exportBank() {
-    downloadBlob(textFile(bankAsText(props.mainTasks, props.miniTasks)), bankFileName())
+    const name = bankFileName()
+    downloadBlob(textFile(bankAsText(props.mainTasks, props.miniTasks)), name)
+    toast(`Banco exportado: ${name}`)
   }
 
   return (
@@ -368,10 +496,6 @@ export function TaskBank(props: TaskBankProps) {
         </label>
         {nothingFound && <span className="text-xs text-muted-foreground">Nada encontrado.</span>}
         <div className="ml-auto flex items-center gap-3">
-          <label className="flex cursor-pointer items-center gap-1.5 text-xs text-muted-foreground">
-            <Checkbox checked={hideDone} onCheckedChange={(checked) => setHideDone(checked === true)} />
-            Esconder feitos
-          </label>
           <Button
             variant="outline"
             size="sm"
@@ -384,15 +508,18 @@ export function TaskBank(props: TaskBankProps) {
         </div>
       </header>
       {/* Fixed dot background: panning moves the cards, not the dots. React Flow's own Background follows the viewport. */}
-      <div className="relative min-h-0 flex-1 bg-[radial-gradient(circle,#91919a_1px,transparent_1px)] bg-size-[20px_20px]">
-        <ReactFlowProvider>
-          <TaskBankGraph {...props} miniTasks={miniTasks} highlight={highlight} fitRequest={fitRequest} />
-        </ReactFlowProvider>
-        {isEmpty && (
-          <p className="pointer-events-none absolute inset-0 grid place-content-center text-sm text-muted-foreground">
-            {hideDone && props.miniTasks.some(isInTaskBank) ? 'Só há passos feitos no banco.' : 'Nenhuma tarefa no banco.'}
-          </p>
-        )}
+      <div className="flex min-h-0 flex-1">
+        <div className="relative min-h-0 min-w-0 flex-1 bg-[radial-gradient(circle,#91919a_1px,transparent_1px)] bg-size-[20px_20px]">
+          <ReactFlowProvider>
+            <TaskBankGraph {...props} miniTasks={miniTasks} highlight={highlight} fitRequest={fitRequest} />
+          </ReactFlowProvider>
+          {isEmpty && !props.draft && (
+            <p className="pointer-events-none absolute inset-0 grid place-content-center text-sm text-muted-foreground">
+              Nenhuma tarefa no banco.
+            </p>
+          )}
+        </div>
+        {props.sidePanel}
       </div>
     </section>
   )

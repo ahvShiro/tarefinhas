@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
-import { CheckIcon, ListChecksIcon, PlusIcon, XIcon } from 'lucide-react'
+import { CheckIcon, ListChecksIcon, PlusIcon, Undo2Icon, XIcon } from 'lucide-react'
 import { Link } from 'react-router'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
+import { DailyGoal, DeckFilterControl } from '@/components/DeckControls'
 import { MainTaskFormDialog } from '@/components/MainTaskFormDialog'
+import { AppBottomNav } from '@/components/AppBottomNav'
 import { AppBrand } from '@/components/AppBrand'
 import { ProfileButton } from '@/components/ProfileButton'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -14,11 +16,23 @@ import { useStepPhotos } from '@/components/useStepPhotos'
 import { usePrefersReducedMotion } from '@/components/usePrefersReducedMotion'
 import { usePhotoPrompt } from '@/controllers/usePhotoPrompt'
 import { useTasks } from '@/controllers/useTasks'
-import { EFFORT_LABELS, type MainTask } from '@/models/mainTask'
+import { useToast } from '@/controllers/useToast'
+import { deadlineHintOf } from '@/models/focus'
+import { EFFORT_LABELS, getDeadline, type MainTask } from '@/models/mainTask'
 import type { MiniTask } from '@/models/miniTask'
 import { todayKey } from '@/models/overdue'
-import { buildSuggestionQueue, effortSentence, isSuggestible, roundSummary } from '@/models/suggestion'
-import { ROUTES } from './routes'
+import {
+  EMPTY_DECK_FILTER,
+  buildSuggestionQueue,
+  effortSentence,
+  isSuggestible,
+  matchesDeckFilter,
+  roundSummary,
+  stepsLeftOf,
+  type DeckFilter,
+} from '@/models/suggestion'
+import { formatDay } from '@/models/taskPhoto'
+import { PROGRESS_LINK, ROUTES } from './routes'
 
 /**
  * The second way to plan the day, like a card deck: the system suggests one task at a time and the person swipes.
@@ -26,12 +40,27 @@ import { ROUTES } from './routes'
  * in this round.
  */
 export function PickView() {
-  const { loading, loadFailed, createMainTask } = useTasks()
+  const { loading, loadFailed, createMainTask, mainTasks, miniTasks } = useTasks()
   const [round, setRound] = useState(0)
   const [formOpen, setFormOpen] = useState(false)
+  const { toast } = useToast()
+  // Changing the filter starts a new round (the deck draws its order once).
+  const [filter, setFilter] = useState<DeckFilter>(EMPTY_DECK_FILTER)
+  const pickedToday = miniTasks.filter((miniTask) => miniTask.scheduledDate === todayKey()).length
+  const filterTasks = useMemo(
+    () =>
+      mainTasks
+        .map((mainTask) => ({
+          mainTask,
+          count: miniTasks.filter((miniTask) => miniTask.mainTaskId === mainTask.id && isSuggestible(miniTask)).length,
+        }))
+        .filter((item) => item.count > 0)
+        .sort((a, b) => a.mainTask.name.localeCompare(b.mainTask.name, 'pt-BR')),
+    [mainTasks, miniTasks],
+  )
 
   return (
-    <div className="flex min-h-dvh flex-col gap-3 p-3">
+    <div className="flex min-h-dvh flex-col gap-3 p-3 pb-20 md:pb-3">
       <header className="flex items-center justify-between">
         <div className="flex items-center gap-3">
           <AppBrand />
@@ -39,17 +68,25 @@ export function PickView() {
           <h1 className="font-heading text-lg font-semibold">Escolher tarefas do dia</h1>
         </div>
         <div className="flex items-center gap-2">
-          <Link to={ROUTES.tasks} className={buttonVariants({ variant: 'outline' })}>
-            Visão geral
-          </Link>
-          <Link to={ROUTES.gallery} className={buttonVariants({ variant: 'outline' })}>
-            Galeria
-          </Link>
+          {/* On phones the bottom menu has these. */}
+          <div className="hidden items-center gap-2 md:flex">
+            <Link to={ROUTES.tasks} className={buttonVariants({ variant: 'outline' })}>
+              Visão geral
+            </Link>
+            <Link to={ROUTES.gallery} className={buttonVariants({ variant: 'outline' })}>
+              Galeria
+            </Link>
+            <Link to={PROGRESS_LINK} className={buttonVariants({ variant: 'outline' })}>
+              Progresso
+            </Link>
+          </div>
           <Button onClick={() => setFormOpen(true)}>
             <PlusIcon />
-            Nova tarefa
+            <span className="hidden sm:inline">Nova tarefa</span>
           </Button>
-          <ProfileButton />
+          <div className="hidden md:block">
+            <ProfileButton />
+          </div>
         </div>
       </header>
 
@@ -60,27 +97,59 @@ export function PickView() {
             : 'Carregando…'}
         </p>
       ) : (
-        // A new key builds a new queue: the deck reads the bank once, when it mounts.
-        <Deck key={round} onRestart={() => setRound((current) => current + 1)} />
+        <>
+          <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2">
+            <DeckFilterControl filter={filter} onChange={setFilter} tasks={filterTasks} />
+            <DailyGoal picked={pickedToday} />
+          </div>
+          {/* A new key builds a new queue: the deck reads the bank once, when it mounts. */}
+          <Deck
+            key={`${round}:${filter.efforts.join(',')}:${filter.mainTaskIds.join(',')}`}
+            filter={filter}
+            onRestart={() => setRound((current) => current + 1)}
+          />
+        </>
       )}
 
-      <MainTaskFormDialog open={formOpen} onOpenChange={setFormOpen} onSubmit={createMainTask} />
+      <AppBottomNav />
+      <MainTaskFormDialog
+        open={formOpen}
+        onOpenChange={setFormOpen}
+        onSubmit={async (input) => {
+          const result = await createMainTask(input)
+          if (result.ok) toast('Tarefa criada. Os passos entram no fim do baralho.')
+          return result
+        }}
+      />
     </div>
   )
 }
 
-function Deck({ onRestart }: { onRestart: () => void }) {
-  const { miniTasks, getMainTask, runMiniTask } = useTasks()
+/** One decision of this round, kept to undo it. `before` is the step as it was. */
+interface Decision {
+  id: string
+  direction: SwipeDirection
+  position: number
+  before: MiniTask
+}
+
+function Deck({ filter, onRestart }: { filter: DeckFilter; onRestart: () => void }) {
+  const { miniTasks, getMainTask, runMiniTask, restoreMiniTask } = useTasks()
+  const passes = (miniTask: MiniTask) => matchesDeckFilter(miniTask, getMainTask(miniTask.mainTaskId), filter)
   const today = todayKey()
   const pickedCount = miniTasks.filter((miniTask) => miniTask.scheduledDate === today).length
   const reducedMotion = usePrefersReducedMotion()
   // The order is drawn once, when the deck mounts. Swiping changes the bank, but not this order.
-  const [queue] = useState(() => buildSuggestionQueue(miniTasks, getMainTask))
+  const [queue] = useState(() => buildSuggestionQueue(miniTasks.filter(passes), getMainTask))
   // MiniTasks that got into the bank after the order was drawn (a new task made on this page) wait at the end.
   const order = useMemo(() => {
     const known = new Set(queue)
-    const extra = miniTasks.filter((miniTask) => isSuggestible(miniTask) && !known.has(miniTask.id)).map((m) => m.id)
+    const extra = miniTasks
+      .filter((miniTask) => isSuggestible(miniTask) && passes(miniTask) && !known.has(miniTask.id))
+      .map((m) => m.id)
     return [...queue, ...extra]
+    // `passes` only reads the filter, fixed for this deck (a new filter is a new deck).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [queue, miniTasks])
   const suggestible = (id: string) => miniTasks.some((miniTask) => miniTask.id === id && isSuggestible(miniTask))
   const [index, setIndex] = useState(0)
@@ -90,6 +159,8 @@ function Deck({ onRestart }: { onRestart: () => void }) {
   // What this round chose and skipped, for the summary at the end.
   const [chosenIds, setChosenIds] = useState<string[]>([])
   const [skipped, setSkipped] = useState(0)
+  // Decisions of this round, newest last: "Desfazer" (or Ctrl+Z) takes back the last one.
+  const [history, setHistory] = useState<Decision[]>([])
 
   // The first suggestion that is still in the bank and not done.
   const currentIndex = order.findIndex((id, position) => position >= index && suggestible(id))
@@ -102,6 +173,7 @@ function Deck({ onRestart }: { onRestart: () => void }) {
 
   function finish(direction: SwipeDirection) {
     if (!current) return
+    setHistory((list) => [...list, { id: current.id, direction, position: currentIndex, before: current }])
     if (direction === 'right') {
       void runMiniTask(current.id)
       setChosenIds((ids) => [...ids, current.id])
@@ -111,6 +183,21 @@ function Deck({ onRestart }: { onRestart: () => void }) {
     setLastId(current.id)
     setIndex(currentIndex + 1)
     setExit(null)
+  }
+
+  /** Takes back the last decision: a chosen step leaves today's plan as it was, and its card comes back. */
+  function undo() {
+    const last = history[history.length - 1]
+    if (!last || exit) return
+    if (last.direction === 'right') {
+      void restoreMiniTask(last.before)
+      setChosenIds((ids) => ids.filter((id) => id !== last.id))
+    } else {
+      setSkipped((count) => Math.max(0, count - 1))
+    }
+    setHistory((list) => list.slice(0, -1))
+    setIndex(last.position)
+    setLastId(history[history.length - 2]?.id ?? null)
   }
 
   function decide(direction: SwipeDirection) {
@@ -129,6 +216,10 @@ function Deck({ onRestart }: { onRestart: () => void }) {
       if (target instanceof HTMLElement && target.closest('input, textarea, [role="dialog"]')) return
       if (event.key === 'ArrowRight') decide('right')
       if (event.key === 'ArrowLeft') decide('left')
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'z') {
+        event.preventDefault()
+        undo()
+      }
     }
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
@@ -139,7 +230,9 @@ function Deck({ onRestart }: { onRestart: () => void }) {
       return (
         <section className="mx-auto flex max-w-sm flex-1 flex-col items-center justify-center gap-3 text-center">
           <p className="text-sm text-muted-foreground" role="status">
-            Não há tarefas no banco para sugerir. Crie uma tarefa na visão geral.
+            {queue.length === 0 && miniTasks.some(isSuggestible)
+              ? 'Nenhuma tarefa do banco passa por este filtro.'
+              : 'Não há tarefas no banco para sugerir. Crie uma tarefa na visão geral.'}
           </p>
           <Link to={ROUTES.tasks} className={buttonVariants()}>
             Ir para a visão geral
@@ -152,6 +245,7 @@ function Deck({ onRestart }: { onRestart: () => void }) {
         summary={roundSummary(chosenIds, skipped, miniTasks, getMainTask)}
         pickedToday={pickedCount}
         onRestart={onRestart}
+        onUndo={history.length > 0 ? undo : undefined}
       />
     )
   }
@@ -165,7 +259,7 @@ function Deck({ onRestart }: { onRestart: () => void }) {
       <div className="flex w-full items-center justify-center gap-4">
         <GhostCard miniTask={previous} getMainTask={getMainTask} />
         <SwipeCard key={current.id} exit={exit} onRequestExit={decide} onExited={() => finish(exit ?? 'left')}>
-          <SuggestionCard miniTask={current} mainTask={mainTask} />
+          <SuggestionCard miniTask={current} mainTask={mainTask} stepsLeft={stepsLeftOf(mainTask.id, miniTasks)} />
         </SwipeCard>
         <GhostCard miniTask={next} getMainTask={getMainTask} />
       </div>
@@ -180,12 +274,18 @@ function Deck({ onRestart }: { onRestart: () => void }) {
           Vou fazer
         </Button>
       </div>
+      <Button variant="ghost" size="sm" onClick={undo} disabled={history.length === 0} title="Desfazer o último (Ctrl+Z)">
+        <Undo2Icon />
+        Desfazer o último
+      </Button>
       <p className="text-xs text-muted-foreground">Arraste o cartão ou use as setas do teclado.</p>
     </section>
   )
 }
 
-function SuggestionCard({ miniTask, mainTask }: { miniTask: MiniTask; mainTask: MainTask }) {
+function SuggestionCard({ miniTask, mainTask, stepsLeft }: { miniTask: MiniTask; mainTask: MainTask; stepsLeft: number }) {
+  const deadline = getDeadline(mainTask)
+  const hint = deadlineHintOf(deadline, new Date())
   return (
     <article
       className="flex min-h-56 flex-col gap-3 rounded-xl border-2 bg-card p-5 text-card-foreground shadow-sm"
@@ -194,9 +294,19 @@ function SuggestionCard({ miniTask, mainTask }: { miniTask: MiniTask; mainTask: 
       <p className="text-xs font-medium text-muted-foreground">{mainTask.name}</p>
       <p className="text-xl font-semibold break-words">{miniTask.text}</p>
       <p className="text-sm whitespace-pre-wrap text-muted-foreground">{mainTask.description}</p>
-      <p className="mt-auto text-xs text-muted-foreground">
-        Esforço: {EFFORT_LABELS[mainTask.effort]}
-        {mainTask.deadlineDays !== undefined && ` · Prazo: ${mainTask.deadlineDays} dia(s)`}
+      <p className="mt-auto flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+        <span>Esforço: {EFFORT_LABELS[mainTask.effort]}</span>
+        {deadline && (
+          <span
+            className={
+              hint?.level === 'overdue' ? 'font-semibold text-destructive' : hint ? 'font-semibold text-amber-700 dark:text-amber-400' : undefined
+            }
+          >
+            Prazo: {formatDay(deadline.toISOString())}
+            {hint && ` · ${hint.label}`}
+          </span>
+        )}
+        <span>{stepsLeft <= 1 ? 'Último passo desta tarefa' : `${stepsLeft} passos restantes nesta tarefa`}</span>
       </p>
     </article>
   )
@@ -337,10 +447,13 @@ function RoundSummaryView({
   summary,
   pickedToday,
   onRestart,
+  onUndo,
 }: {
   summary: ReturnType<typeof roundSummary>
   pickedToday: number
   onRestart: () => void
+  /** Takes back the last decision of the round (its card comes back). */
+  onUndo?: () => void
 }) {
   const count = summary.chosen.length
   return (
@@ -373,7 +486,13 @@ function RoundSummaryView({
       <p className="text-xs text-muted-foreground">
         Hoje: {pickedToday} {pickedToday === 1 ? 'tarefa' : 'tarefas'} no plano.
       </p>
-      <div className="flex gap-2">
+      <div className="flex flex-wrap justify-center gap-2">
+        {onUndo && (
+          <Button variant="ghost" onClick={onUndo} title="Desfazer o último (Ctrl+Z)">
+            <Undo2Icon />
+            Desfazer o último
+          </Button>
+        )}
         <Button variant="outline" onClick={onRestart}>
           Ver de novo
         </Button>

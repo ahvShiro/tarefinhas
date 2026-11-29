@@ -29,6 +29,8 @@ export function isMainTaskNodeId(id: string): boolean {
 export function buildBankGraph(
   mainTasks: MainTask[],
   miniTasks: MiniTask[],
+  /** A MainTask that shows even without miniTasks in the bank (the draft of "Nova tarefa"). */
+  alwaysShowId?: string,
 ): { nodes: BankGraphNode[]; links: BankGraphLink[] } {
   const nodes: BankGraphNode[] = []
   const links: BankGraphLink[] = []
@@ -38,7 +40,7 @@ export function buildBankGraph(
     const inBank = miniTasks
       .filter((miniTask) => miniTask.mainTaskId === mainTask.id && isInTaskBank(miniTask))
       .sort((a, b) => a.position - b.position)
-    if (inBank.length === 0) continue
+    if (inBank.length === 0 && mainTask.id !== alwaysShowId) continue
 
     const hubId = mainTaskNodeId(mainTask.id)
     nodes.push({ kind: 'mainTask', id: hubId, mainTask, color: mainTask.color })

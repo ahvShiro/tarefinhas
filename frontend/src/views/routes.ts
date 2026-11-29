@@ -11,3 +11,6 @@ export const ROUTES = {
   /** Admin page of the homepage bubbles. Development only. */
   admin: '/admin',
 } as const
+
+/** The "Progresso" button: the profile opened on its progress tab. */
+export const PROGRESS_LINK = `${ROUTES.profile}?aba=progresso`

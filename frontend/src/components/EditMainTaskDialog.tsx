@@ -79,7 +79,7 @@ function EditForm({ mainTask, steps, onSubmit, onClose }: Required<Omit<EditMain
         <DialogDescription>Para tirar um passo, use “Deletar” no menu dele. Para somar um, “Novo passo”.</DialogDescription>
       </DialogHeader>
 
-      <p className="flex items-start gap-2 rounded-md bg-amber-100 px-3 py-2 text-xs text-amber-950 [&_svg]:mt-px [&_svg]:size-4 [&_svg]:shrink-0">
+      <p className="flex items-start gap-2 rounded-md bg-amber-100 px-3 py-2 text-xs text-amber-950 dark:bg-amber-950/60 dark:text-amber-100 [&_svg]:mt-px [&_svg]:size-4 [&_svg]:shrink-0">
         <InfoIcon />
         Por enquanto a edição vale até recarregar a página: o servidor ainda não salva edições.
       </p>

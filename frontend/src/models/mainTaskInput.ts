@@ -1,3 +1,4 @@
+import { isPaletteColor } from './colors'
 import { EFFORTS, MAX_DEADLINE_DAYS, MIN_DEADLINE_DAYS, type Effort, type MainTask } from './mainTask'
 
 export interface MainTaskInput {
@@ -7,6 +8,8 @@ export interface MainTaskInput {
   /** Raw text from the form. Empty means no deadline. */
   deadlineDays: string
   effort: Effort
+  /** The color already shown for the task (the draft in the bank). Kept only when it is a palette color. */
+  color?: string
 }
 
 export interface CleanMainTaskInput {
@@ -15,6 +18,7 @@ export interface CleanMainTaskInput {
   steps: string[]
   deadlineDays?: number
   effort: Effort
+  color?: string
 }
 
 export type MainTaskInputErrors = Partial<Record<keyof MainTaskInput, string>>
@@ -47,7 +51,8 @@ export function validateMainTaskInput(input: MainTaskInput): MainTaskInputValida
   }
 
   if (Object.keys(errors).length > 0) return { ok: false, errors }
-  return { ok: true, cleaned: { name, description, steps, deadlineDays, effort: input.effort } }
+  const color = isPaletteColor(input.color) ? input.color.toLowerCase() : undefined
+  return { ok: true, cleaned: { name, description, steps, deadlineDays, effort: input.effort, color } }
 }
 
 /**

@@ -50,8 +50,8 @@ export function PasswordForm() {
   }
 
   return (
-    <form noValidate onSubmit={(event) => void handleSubmit(event)} className="flex w-full flex-col gap-3 border-t pt-5">
-      <h2 className="font-heading font-medium">Senha</h2>
+    <form noValidate onSubmit={(event) => void handleSubmit(event)} className="flex w-full flex-col gap-3 rounded-lg border bg-card p-4">
+      <h3 className="font-heading font-medium">Senha</h3>
       <div className="flex flex-col gap-1.5">
         <Label htmlFor="password-current">Senha atual</Label>
         <Input
@@ -124,8 +124,8 @@ export function DeleteAccountSection() {
   }
 
   return (
-    <section className="flex w-full flex-col gap-3 border-t pt-5">
-      <h2 className="font-heading font-medium">Excluir conta</h2>
+    <section className="flex w-full flex-col gap-3 rounded-lg border bg-card p-4">
+      <h3 className="font-heading font-medium">Excluir conta</h3>
       <p className="text-sm text-muted-foreground">Apaga a conta e todas as tarefas. Não dá para desfazer.</p>
       <Button
         variant="outline"
