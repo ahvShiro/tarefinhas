@@ -102,7 +102,8 @@ export function GlassBubble({
         'relative flex items-center',
         // In a slot, the drawing is cut at the slot (it is drawn a little larger, so the slot is all color).
         isDocked && 'overflow-hidden',
-        !isDocked && !follow && 'balloon-breathe',
+        // Breath 0 (theme): no animation at all, not one that scales to 1 forever.
+        !isDocked && !follow && ready && theme.motion.breath > 0 && 'balloon-breathe',
         className,
       )}
       style={

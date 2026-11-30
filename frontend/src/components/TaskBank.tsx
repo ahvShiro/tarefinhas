@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { FileDownIcon, FocusIcon, MinusIcon, PlusIcon, SearchIcon } from 'lucide-react'
 import { useDndMonitor, useDraggable, useDroppable, type DragMoveEvent, type DragStartEvent } from '@dnd-kit/core'
 import {
@@ -90,6 +90,24 @@ function MiniTaskNodeView({ data }: NodeProps<MiniTaskNode>) {
 /** The MainTask in the middle of its miniTasks. It can be pulled around the bank, but not scheduled. */
 function MainTaskNodeView({ id, data }: NodeProps<MainTaskNode>) {
   const { attributes, listeners, setNodeRef } = useDraggable({ id })
+  // `useDraggable` renders this again on every pointer move of a drag: the balloon inside is kept.
+  const balloon = useMemo(
+    () => (
+      <TaskBalloon
+        name={data.mainTask.name}
+        color={data.color}
+        seedKey={data.mainTask.id}
+        menu={
+          <MainTaskMenu
+            mainTaskId={data.mainTask.id}
+            mainTaskName={data.mainTask.name}
+            hasStepsToSend={data.hasStepsToSend}
+          />
+        }
+      />
+    ),
+    [data.mainTask, data.color, data.hasStepsToSend],
+  )
 
   return (
     <>
@@ -105,18 +123,7 @@ function MainTaskNodeView({ id, data }: NodeProps<MainTaskNode>) {
         )}
       >
         {/* The task is the big balloon; its steps are the small ones around it. */}
-        <TaskBalloon
-          name={data.mainTask.name}
-          color={data.color}
-          seedKey={data.mainTask.id}
-          menu={
-            <MainTaskMenu
-              mainTaskId={data.mainTask.id}
-              mainTaskName={data.mainTask.name}
-              hasStepsToSend={data.hasStepsToSend}
-            />
-          }
-        />
+        {balloon}
       </div>
       <Handle type="source" position={Position.Right} isConnectable={false} style={centerHandle} />
     </>
@@ -173,11 +180,19 @@ function DraftStepNodeView({ data }: NodeProps<DraftStepNode>) {
   )
 }
 
+// The physics gives every node a new position (and a new `data` object) on every tick. The node moves through its
+// wrapper (React Flow), so a node view renders again only when something in its data changed.
+function sameData({ id, data }: { id: string; data: Record<string, unknown> }, next: { id: string; data: Record<string, unknown> }) {
+  if (id !== next.id) return false
+  const keys = Object.keys(data)
+  return keys.length === Object.keys(next.data).length && keys.every((key) => Object.is(data[key], next.data[key]))
+}
+
 const nodeTypes = {
-  miniTask: MiniTaskNodeView,
-  mainTask: MainTaskNodeView,
-  draftMain: DraftMainNodeView,
-  draftStep: DraftStepNodeView,
+  miniTask: memo(MiniTaskNodeView, sameData),
+  mainTask: memo(MainTaskNodeView, sameData),
+  draftMain: memo(DraftMainNodeView, sameData),
+  draftStep: memo(DraftStepNodeView, sameData),
 }
 
 const FIT_OPTIONS = { padding: 0.2, maxZoom: 1 }

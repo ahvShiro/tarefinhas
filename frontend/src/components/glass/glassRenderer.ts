@@ -63,11 +63,21 @@ interface Slot {
   sizeKey: string
   /** When it was last drawn: a balloon at rest is drawn a few times a second, one in motion every frame. */
   drawnAt: number
+  /** When it was last found out of view (not drawn). */
+  checkedAt: number
 }
 
-const TILE = 2048
+// Few balloons are drawn in one frame (the budget below), so a small atlas is enough: with antialias, a 2048 one
+// took 80 MB of video memory and was resolved whole on every copy.
+const TILE = 1024
 const MAX_BUBBLE_PX = 512 // largest balloon drawn, in pixels
 const SURFACE_REFRESH_MS = 1500
+// Time for the balloons at rest in one frame, in ms of the main thread. Past it, the stalest wait for the next frame,
+// so a bank with many balloons spreads the work instead of drawing all of them in the same frame.
+const IDLE_BUDGET_MS = 3
+// A frame that came this late (ms) means the page is busy (a drag, the physics of the bank): balloons at rest wait,
+// one per frame at the most, so the work that the person sees comes first.
+const LATE_FRAME_MS = 25
 const REST: BubbleShapeFrame = { stretch: 0, dirX: 1, dirY: 0, squashX: 1, squashY: 1 }
 // Speed of the homepage tones (the soft style's "Fluxo das cores" is a share of it). The homepage resting waves are
 // 0.28 times its "Ondulação".
@@ -240,7 +250,17 @@ export function glassSupported(): boolean {
 
 // Surface color under a card, as sRGB 0..1. Tailwind colors are oklch(): a 1x1 canvas turns any CSS color into rgb.
 let probe: CanvasRenderingContext2D | null = null
+const cssColors = new Map<string, [number, number, number, number] | null>()
 function cssColor(value: string): [number, number, number, number] | null {
+  let color = cssColors.get(value)
+  if (color === undefined) {
+    color = readCssColor(value)
+    cssColors.set(value, color)
+  }
+  return color
+}
+
+function readCssColor(value: string): [number, number, number, number] | null {
   probe ??= document.createElement('canvas').getContext('2d', { willReadFrequently: true })
   if (!probe) return null
   probe.clearRect(0, 0, 1, 1)
@@ -290,6 +310,7 @@ export function padOf(height: number): number {
 const slots = new Set<Slot>()
 let frameId = 0
 let drawnTheme: BalloonTheme | null = null
+let lastFrameAt = 0
 const reducedMotion =
   typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
 const startedAt = performance.now()
@@ -338,12 +359,28 @@ function draw(now: number) {
     rowHeight = 0
   }
 
+  // Balloons in motion are drawn every frame. The others a few times a second (theme), the stalest first and within
+  // the budget, or one per frame while the page is busy.
+  const late = lastFrameAt > 0 && now - lastFrameAt > LATE_FRAME_MS
+  lastFrameAt = now
+  const queue: { slot: Slot; shape: BubbleShapeFrame; resting: boolean }[] = []
+  const resting: Slot[] = []
   for (const slot of slots) {
+    const shapeFrame = slot.entry.frame?.(now) ?? null
+    if (shapeFrame) queue.push({ slot, shape: shapeFrame, resting: false })
+    else if (themeChanged || now - Math.max(slot.drawnAt, slot.checkedAt) >= idleMs) resting.push(slot)
+  }
+  resting.sort((a, b) => Math.max(a.drawnAt, a.checkedAt) - Math.max(b.drawnAt, b.checkedAt))
+  for (const slot of resting) queue.push({ slot, shape: REST, resting: true })
+  const frameStart = performance.now()
+  let restingDrawn = 0
+
+  for (const { slot, shape, resting: isResting } of queue) {
+    // A balloon never drawn (its canvas is empty) or a new theme: now, whatever the budget.
+    if (isResting && slot.drawnAt > 0 && !themeChanged) {
+      if (late ? restingDrawn >= 1 : performance.now() - frameStart > IDLE_BUDGET_MS) continue
+    }
     const { entry } = slot
-    const shapeFrame = entry.frame?.(now) ?? null
-    // Only the balloons in motion are drawn every frame; the others a few times a second.
-    if (!shapeFrame && !themeChanged && now - slot.drawnAt < idleMs) continue
-    const shape = shapeFrame ?? REST
     const { box, canvas } = entry
     if (!box.isConnected) continue
     const width = box.offsetWidth
@@ -362,7 +399,11 @@ function draw(now: number) {
       canvas.style.height = `${height + pad * 2}px`
     }
     const rect = canvas.getBoundingClientRect()
-    if (rect.right < 0 || rect.bottom < 0 || rect.left > viewWidth || rect.top > viewHeight) continue
+    if (rect.right < 0 || rect.bottom < 0 || rect.left > viewWidth || rect.top > viewHeight) {
+      // Out of view: checked again later, so it does not hold the place of those in view.
+      slot.checkedAt = now
+      continue
+    }
 
     const totalWidth = width + pad * 2
     const totalHeight = height + pad * 2
@@ -444,6 +485,7 @@ function draw(now: number) {
     gl.render(scene, camera)
     copies.push({ slot, x, y, width: pixelWidth, height: pixelHeight })
     slot.drawnAt = now
+    if (isResting) restingDrawn += 1
   }
   copyAll()
 }
@@ -459,6 +501,7 @@ export function registerGlass(entry: GlassEntry): () => void {
     pad: -1,
     sizeKey: '',
     drawnAt: 0,
+    checkedAt: 0,
   }
   slots.add(slot)
   if (!frameId) frameId = requestAnimationFrame(draw)

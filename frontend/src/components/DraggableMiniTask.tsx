@@ -1,4 +1,4 @@
-import { memo } from 'react'
+import { memo, useMemo } from 'react'
 import { useDraggable } from '@dnd-kit/core'
 import { cn } from '@/lib/utils'
 import type { DeadlineHint } from '@/models/focus'
@@ -20,7 +20,9 @@ interface DraggableMiniTaskProps {
 
 /**
  * A step card that can be dragged. Memoized: the bank renders its nodes on every tick of the physics, and the card
- * (with its balloon) only needs to render again when its own props change.
+ * (with its balloon) only needs to render again when its own props change. `useDraggable` renders this component
+ * again whenever the drag state of dnd-kit changes (the held card moves, on every pointer move in the bank), for
+ * every card: the card inside is kept (`useMemo`), so only this thin wrapper runs.
  */
 export const DraggableMiniTask = memo(function DraggableMiniTask({
   miniTask,
@@ -33,6 +35,20 @@ export const DraggableMiniTask = memo(function DraggableMiniTask({
   photoCount,
 }: DraggableMiniTaskProps) {
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id: miniTask.id })
+  const card = useMemo(
+    () => (
+      <MiniTaskCard
+        miniTask={miniTask}
+        color={color}
+        compact={compact}
+        motionKey={miniTask.id}
+        deadline={deadline}
+        photoCount={photoCount}
+        onToggleDone={() => onToggleDone(miniTask.id)}
+      />
+    ),
+    [miniTask, color, compact, deadline, photoCount, onToggleDone],
+  )
 
   return (
     <MiniTaskContextMenu miniTaskId={miniTask.id} scheduled={miniTask.scheduledDate !== undefined}>
@@ -47,15 +63,7 @@ export const DraggableMiniTask = memo(function DraggableMiniTask({
           if (event.key === 'Enter') onOpen(miniTask.id)
         }}
       >
-        <MiniTaskCard
-          miniTask={miniTask}
-          color={color}
-          compact={compact}
-          motionKey={miniTask.id}
-          deadline={deadline}
-          photoCount={photoCount}
-          onToggleDone={() => onToggleDone(miniTask.id)}
-        />
+        {card}
       </div>
     </MiniTaskContextMenu>
   )
