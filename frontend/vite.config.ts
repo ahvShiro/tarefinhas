@@ -5,6 +5,7 @@ import { defineConfig } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
 import { balloonThemeAdmin } from './dev-server/balloonThemeAdmin.ts'
 import { bubbleThemeAdmin } from './dev-server/bubbleThemeAdmin.ts'
+import { progressThemeAdmin } from './dev-server/progressThemeAdmin.ts'
 import { stepAttachments } from './dev-server/stepAttachments.ts'
 
 // https://vite.dev/config/
@@ -14,6 +15,7 @@ export default defineConfig({
     tailwindcss(),
     bubbleThemeAdmin(),
     balloonThemeAdmin(),
+    progressThemeAdmin(),
     stepAttachments(),
     VitePWA({
       registerType: 'autoUpdate',

@@ -4,26 +4,33 @@ import { useSearchParams } from 'react-router'
 import { EllipsisIcon } from 'lucide-react'
 import { BalloonThemePanel } from '@/components/BalloonThemePanel'
 import { BubbleThemePanel, type EditedLayout } from '@/components/BubbleThemePanel'
+import { ProgressView } from '@/components/progress/ProgressSection'
+import { sampleProgress } from '@/components/progress/progressSample'
+import { ProgressThemePanel } from '@/components/ProgressThemePanel'
 import { FocusSlot } from '@/components/FocusSlot'
 import { MiniTaskCard } from '@/components/MiniTaskCard'
 import { TaskBalloon } from '@/components/TaskBalloon'
 import { BalloonThemeEditorProvider } from '@/controllers/BalloonThemeEditorProvider'
 import { BubbleThemeEditorProvider } from '@/controllers/BubbleThemeEditorProvider'
+import { ProgressThemeEditorProvider } from '@/controllers/ProgressThemeEditorProvider'
 import type { SaveStatus } from '@/controllers/bubbleThemeEditorContext'
 import { listenForPreviewReady, sendThemeToPreview } from '@/controllers/bubbleThemePreview'
 import { useBalloonThemeEditor } from '@/controllers/useBalloonThemeEditor'
 import { useBubbleThemeEditor } from '@/controllers/useBubbleThemeEditor'
+import { useProgressThemeEditor } from '@/controllers/useProgressThemeEditor'
 import { cn } from '@/lib/utils'
 import type { MiniTask } from '@/models/miniTask'
 import { ROUTES } from './routes'
 
-// Admin page. Development only (/admin on the dev server). Two tabs (in the address: ?secao=baloes):
+// Admin page. Development only (/admin on the dev server). Three tabs (in the address: ?secao=baloes|progresso):
 // - "Bolhas da página inicial": the real homepage in a frame of a fixed screen size, and its controls.
 //   "Salvar como padrão" writes src/config/bubble-theme.json.
 // - "Balões do sistema": sample balloons of the bank and "Em foco", and their controls.
 //   "Salvar como padrão" writes src/config/balloon-theme.json.
+// - "Progresso": the month spiral of the profile with sample data, and its controls.
+//   "Salvar como padrão" writes src/config/progress-theme.json.
 
-type AdminSection = 'bubbles' | 'balloons'
+type AdminSection = 'bubbles' | 'balloons' | 'progress'
 
 const SCREENS: Record<EditedLayout, { label: string; width: number; height: number }> = {
   wide: { label: 'Desktop', width: 1440, height: 900 },
@@ -169,6 +176,7 @@ function SaveBar({ dirty, saveStatus, save, discard, file }: SaveBarProps) {
 const SECTION_TABS: { key: AdminSection; label: string }[] = [
   { key: 'bubbles', label: 'Bolhas da página inicial' },
   { key: 'balloons', label: 'Balões do sistema' },
+  { key: 'progress', label: 'Progresso' },
 ]
 
 function SectionTabs({ section, onChange }: { section: AdminSection; onChange: (next: AdminSection) => void }) {
@@ -442,24 +450,99 @@ function BalloonsScreen({ tabs }: { tabs: ReactNode }) {
   )
 }
 
+/** The "Progresso" tab of the profile with sample months, in the light or the dark theme of the app. */
+function ProgressPreview({ dark }: { dark: boolean }) {
+  const [sample] = useState(() => sampleProgress())
+  const [shownKey, setShownKey] = useState(sample.current.key)
+  const [week, setWeek] = useState<number | null>(null)
+  const cycle = sample.all.get(shownKey) ?? sample.current
+  return (
+    <div className={cn('min-h-0 flex-1 overflow-y-auto rounded-[14px] bg-background p-5 text-foreground ring-1 ring-ink/10', dark && 'dark')}>
+      <ProgressView
+        cycle={cycle}
+        memories={sample.memories}
+        streak={cycle.current ? 4 : null}
+        onBack={cycle.current ? undefined : () => setShownKey(sample.current.key)}
+        onPickMemory={(key) => {
+          setShownKey(key)
+          setWeek(null)
+        }}
+        selectedWeek={week}
+        onPickWeek={(index) => setWeek((current) => (current === index ? null : index))}
+      />
+    </div>
+  )
+}
+
+function ProgressScreen({ tabs }: { tabs: ReactNode }) {
+  const [dark, setDark] = useState(false)
+  const editor = useProgressThemeEditor()
+  return (
+    <AdminLayout
+      title="Admin do Progresso (a espiral do mês)"
+      tabs={tabs}
+      tools={
+        <div role="group" aria-label="Tema da prévia" className="flex gap-1 rounded-full bg-ink/[0.08] p-1">
+          {[
+            { key: false, label: 'Claro' },
+            { key: true, label: 'Escuro' },
+          ].map((option) => (
+            <button
+              key={option.label}
+              type="button"
+              aria-pressed={dark === option.key}
+              onClick={() => setDark(option.key)}
+              className="h-8 rounded-full px-4 text-[13px] font-medium text-ink/65 transition-colors hover:text-ink focus-visible:ring-3 focus-visible:ring-brand/30 focus-visible:outline-none aria-pressed:bg-white aria-pressed:text-ink aria-pressed:shadow-[0_1px_2px_rgb(31_28_51/0.1)]"
+            >
+              {option.label}
+            </button>
+          ))}
+        </div>
+      }
+      preview={<ProgressPreview dark={dark} />}
+      controlsLabel="Controles do Progresso"
+      controls={
+        <>
+          <SaveBar {...editor} file="src/config/progress-theme.json" />
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+            <ProgressThemePanel />
+          </div>
+        </>
+      }
+    />
+  )
+}
+
+const SECTION_PARAMS: Record<AdminSection, string | null> = { bubbles: null, balloons: 'baloes', progress: 'progresso' }
+const SECTION_TITLES: Record<AdminSection, string> = {
+  bubbles: 'Admin das bolhas · Tarefinhas',
+  balloons: 'Admin dos balões · Tarefinhas',
+  progress: 'Admin do Progresso · Tarefinhas',
+}
+
 function AdminScreen() {
   const [params, setParams] = useSearchParams()
-  const section: AdminSection = params.get('secao') === 'baloes' ? 'balloons' : 'bubbles'
+  const section: AdminSection =
+    (Object.keys(SECTION_PARAMS) as AdminSection[]).find((key) => SECTION_PARAMS[key] === params.get('secao')) ?? 'bubbles'
   const tabs = (
     <SectionTabs
       section={section}
-      onChange={(next) => setParams(next === 'balloons' ? { secao: 'baloes' } : {}, { replace: true })}
+      onChange={(next) => {
+        const value = SECTION_PARAMS[next]
+        setParams(value ? { secao: value } : {}, { replace: true })
+      }}
     />
   )
 
   useEffect(() => {
     const previous = document.title
-    document.title = section === 'balloons' ? 'Admin dos balões · Tarefinhas' : 'Admin das bolhas · Tarefinhas'
+    document.title = SECTION_TITLES[section]
     return () => {
       document.title = previous
     }
   }, [section])
 
+  if (section === 'progress') return <ProgressScreen tabs={tabs} />
   return section === 'balloons' ? <BalloonsScreen tabs={tabs} /> : <BubblesScreen tabs={tabs} />
 }
 
@@ -467,7 +550,9 @@ export function AdminView() {
   return (
     <BubbleThemeEditorProvider>
       <BalloonThemeEditorProvider>
-        <AdminScreen />
+        <ProgressThemeEditorProvider>
+          <AdminScreen />
+        </ProgressThemeEditorProvider>
       </BalloonThemeEditorProvider>
     </BubbleThemeEditorProvider>
   )

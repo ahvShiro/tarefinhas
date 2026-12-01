@@ -51,6 +51,8 @@ export interface GlassEntry {
   docked: boolean
   /** Called each frame before drawing. Returns the shape changes, or null when the balloon is at rest. */
   frame?: (now: number) => BubbleShapeFrame | null
+  /** A look of its own instead of the balloon theme (the bubbles of "Progresso"). A new object redraws it. */
+  theme?: BalloonTheme
 }
 
 interface Slot {
@@ -65,6 +67,8 @@ interface Slot {
   drawnAt: number
   /** When it was last found out of view (not drawn). */
   checkedAt: number
+  /** The theme it was last drawn with: a new one redraws it at once. */
+  theme: BalloonTheme | null
 }
 
 // Few balloons are drawn in one frame (the budget below), so a small atlas is enough: with antialias, a 2048 one
@@ -309,7 +313,8 @@ export function padOf(height: number): number {
 
 const slots = new Set<Slot>()
 let frameId = 0
-let drawnTheme: BalloonTheme | null = null
+// The theme whose look is in the shared values now (balloons with a theme of their own switch it).
+let appliedTheme: BalloonTheme | null = null
 let lastFrameAt = 0
 const reducedMotion =
   typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -323,22 +328,12 @@ function draw(now: number) {
   if (!gl || slots.size === 0) return
   frameId = requestAnimationFrame(draw)
 
-  const theme = getBalloonTheme()
-  // A new theme (the admin page) redraws every balloon at once.
-  const themeChanged = theme !== drawnTheme
-  if (themeChanged) {
-    drawnTheme = theme
-    applyTheme(theme)
-  }
-  const homepage = theme.style.look === 'homepage'
-  const scene = homepage ? homeScene : softScene
-  const idleMs = 1000 / theme.performance.idleFps
+  const balloonTheme = getBalloonTheme()
+  const themeOf = (slot: Slot) => slot.entry.theme ?? balloonTheme
   const seconds = reducedMotion ? 0 : (now - startedAt) / 1000
   const context = gl.getContext()
   const viewWidth = window.innerWidth
   const viewHeight = window.innerHeight
-  const dpr = Math.min(window.devicePixelRatio || 1, theme.performance.resolution)
-  const { shape: shapeTheme } = theme
 
   // All balloons are drawn side by side on the renderer (an atlas) first, and copied to their canvases after:
   // copying from WebGL waits for the GPU, so it happens once per atlas, not once per balloon.
@@ -368,7 +363,9 @@ function draw(now: number) {
   for (const slot of slots) {
     const shapeFrame = slot.entry.frame?.(now) ?? null
     if (shapeFrame) queue.push({ slot, shape: shapeFrame, resting: false })
-    else if (themeChanged || now - Math.max(slot.drawnAt, slot.checkedAt) >= idleMs) resting.push(slot)
+    // A new theme (the admin page) redraws the balloon at once.
+    else if (slot.theme !== themeOf(slot) || now - Math.max(slot.drawnAt, slot.checkedAt) >= 1000 / themeOf(slot).performance.idleFps)
+      resting.push(slot)
   }
   resting.sort((a, b) => Math.max(a.drawnAt, a.checkedAt) - Math.max(b.drawnAt, b.checkedAt))
   for (const slot of resting) queue.push({ slot, shape: REST, resting: true })
@@ -377,11 +374,20 @@ function draw(now: number) {
 
   for (const { slot, shape, resting: isResting } of queue) {
     // A balloon never drawn (its canvas is empty) or a new theme: now, whatever the budget.
-    if (isResting && slot.drawnAt > 0 && !themeChanged) {
+    const theme = themeOf(slot)
+    if (isResting && slot.drawnAt > 0 && slot.theme === theme) {
       if (late ? restingDrawn >= 1 : performance.now() - frameStart > IDLE_BUDGET_MS) continue
     }
     const { entry } = slot
     const { box, canvas } = entry
+    if (theme !== appliedTheme) {
+      appliedTheme = theme
+      applyTheme(theme)
+    }
+    const homepage = theme.style.look === 'homepage'
+    const scene = homepage ? homeScene : softScene
+    const dpr = Math.min(window.devicePixelRatio || 1, theme.performance.resolution)
+    const { shape: shapeTheme } = theme
     if (!box.isConnected) continue
     const width = box.offsetWidth
     const height = box.offsetHeight
@@ -485,6 +491,7 @@ function draw(now: number) {
     gl.render(scene, camera)
     copies.push({ slot, x, y, width: pixelWidth, height: pixelHeight })
     slot.drawnAt = now
+    slot.theme = theme
     if (isResting) restingDrawn += 1
   }
   copyAll()
@@ -502,6 +509,7 @@ export function registerGlass(entry: GlassEntry): () => void {
     sizeKey: '',
     drawnAt: 0,
     checkedAt: 0,
+    theme: null,
   }
   slots.add(slot)
   if (!frameId) frameId = requestAnimationFrame(draw)

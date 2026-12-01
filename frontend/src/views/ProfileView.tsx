@@ -7,7 +7,7 @@ import { BankHistorySection } from '@/components/BankHistorySection'
 import { CompletedSection } from '@/components/CompletedSection'
 import { PreferencesForm } from '@/components/PreferencesForm'
 import { ProfileHero } from '@/components/ProfileHero'
-import { ProgressTiles } from '@/components/ProgressTiles'
+import { ProgressSection } from '@/components/progress/ProgressSection'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { useAuth } from '@/controllers/useAuth'
 import { cn } from '@/lib/utils'
@@ -19,7 +19,7 @@ const CARD = 'flex w-full flex-col gap-3 rounded-lg border bg-card p-4'
 /** The tabs of the profile; "Conta" (with the photo large) opens first. The id goes in the address (`?aba=`). */
 const TABS: { id: string; label: string; icon: LucideIcon; description: string }[] = [
   { id: 'conta', label: 'Conta', icon: UserRoundCogIcon, description: 'Sua foto, seu nome, as preferências e a senha.' },
-  { id: 'progresso', label: 'Progresso', icon: TrendingUpIcon, description: 'Como estão as suas tarefinhas.' },
+  { id: 'progresso', label: 'Progresso', icon: TrendingUpIcon, description: 'Cada mês é uma espiral das suas semanas; os meses fechados viram memórias.' },
   {
     id: 'concluidas',
     label: 'Concluídas',
@@ -130,7 +130,7 @@ export function ProfileView() {
             <p className="text-sm text-muted-foreground">{tab.description}</p>
           </div>
 
-          {tab.id === 'progresso' && <ProgressTiles />}
+          {tab.id === 'progresso' && <ProgressSection />}
           {tab.id === 'concluidas' && <CompletedSection />}
           {tab.id === 'historico' && <BankHistorySection />}
           {tab.id === 'conta' && <ProfileHero />}
