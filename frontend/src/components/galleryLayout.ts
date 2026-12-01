@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react'
+import type { StepAttachment } from '@/models/stepAttachment'
 
 // Loose Pinterest look: each card gets its own shape (picked from the photo id, so it does not change on reload),
 // each column starts at its own height, and cards go to the shortest column.
@@ -48,4 +49,12 @@ function subscribe(onChange: () => void) {
 /** 2 columns on a phone, up to 5 on a wide screen. */
 export function useColumnCount(): number {
   return useSyncExternalStore(subscribe, currentColumnCount, () => 2)
+}
+
+/** Width / height of a gallery card: a photo by its id; a text by its length (longer is taller); a file, wide. */
+export function shapeOfAttachment(attachment: StepAttachment): number {
+  if (attachment.kind === 'photo') return shapeOf(attachment.id)
+  if (attachment.kind === 'file') return 4 / 3
+  const length = attachment.text.length
+  return length < 140 ? 5 / 4 : length < 420 ? 1 : 4 / 5
 }

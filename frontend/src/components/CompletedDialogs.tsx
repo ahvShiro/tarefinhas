@@ -9,16 +9,15 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-import { usePhotos } from '@/controllers/usePhotos'
+import { useAttachments } from '@/controllers/useAttachments'
 import { useTaskTemplates } from '@/controllers/useTaskTemplates'
 import { doneTime } from '@/models/completed'
 import { EFFORT_LABELS, getDeadline, type MainTask } from '@/models/mainTask'
 import type { MiniTask } from '@/models/miniTask'
-import { formatDay } from '@/models/taskPhoto'
+import { formatDay } from '@/models/stepAttachment'
 import { templateFromMainTask } from '@/models/taskTemplate'
-import { StepNoteEditor } from './StepNoteEditor'
-import { SendPhotoButton, StepPhotoList } from './StepPhotos'
-import { useStepPhotos } from './useStepPhotos'
+import { AttachButton, StepAttachmentList } from './StepAttachments'
+import { useStepAttachments } from './useStepAttachments'
 
 interface CompletedTaskDialogProps {
   /** The MainTask to show. Undefined closes the dialog. */
@@ -40,7 +39,7 @@ export function CompletedTaskDialog({ mainTask, steps, onOpenStep, onClose }: Co
 
 function TaskBody({ mainTask, steps, onOpenStep }: { mainTask: MainTask; steps: MiniTask[]; onOpenStep: (id: string) => void }) {
   const { save } = useTaskTemplates()
-  const { photosOf } = usePhotos()
+  const { photosOf } = useAttachments()
   const [saved, setSaved] = useState<string | null>(null)
   const ordered = [...steps].sort((a, b) => a.position - b.position)
   const doneCount = ordered.filter((step) => step.done).length
@@ -144,13 +143,13 @@ function StepBody({
   onOpenTask,
   onClose,
 }: Omit<CompletedStepDialogProps, 'miniTask' | 'mainTask'> & { miniTask: MiniTask; mainTask: MainTask }) {
-  const photos = useStepPhotos(miniTask)
+  const attachments = useStepAttachments(miniTask)
   return (
     <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-md">
       <div className="absolute top-2 right-10">
-        <SendPhotoButton state={photos} />
+        <AttachButton state={attachments} />
       </div>
-      <DialogHeader className={photos.available ? 'pr-32' : undefined}>
+      <DialogHeader className={attachments.available ? 'pr-28' : undefined}>
         <button
           type="button"
           onClick={() => onOpenTask(mainTask.id)}
@@ -167,13 +166,8 @@ function StepBody({
       </DialogHeader>
 
       <div className="flex flex-col gap-1.5">
-        <h3 className="text-xs font-medium text-muted-foreground">Fotos do passo</h3>
-        <StepPhotoList state={photos} />
-      </div>
-
-      <div className="flex flex-col gap-1.5">
-        <h3 className="text-xs font-medium text-muted-foreground">Nota do passo</h3>
-        <StepNoteEditor key={miniTask.id} miniTaskId={miniTask.id} />
+        <h3 className="text-xs font-medium text-muted-foreground">Fotos, textos e arquivos</h3>
+        <StepAttachmentList state={attachments} />
       </div>
 
       {miniTask.done && (

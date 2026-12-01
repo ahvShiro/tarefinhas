@@ -26,8 +26,8 @@ public record CreateMainTaskRequest(
         /** Optional: medium when missing. */
         Effort effort,
         /**
-         * Optional: the color the app already shows (it picks among the free ones, so the task looks the same before
-         * and after it is saved). Only a color of ColorPalette is kept; otherwise the backend picks one.
+         * Optional: the color the app already shows (a free palette color, or a custom one the person picked), so the
+         * task looks the same before and after it is saved. Any #rrggbb is kept; without one, the backend picks one.
          */
         @Pattern(regexp = "^#[0-9a-fA-F]{6}$", message = "Use uma cor no formato #rrggbb.")
         String color,

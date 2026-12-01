@@ -1,7 +1,14 @@
-import { CheckSquareIcon, ImageOffIcon, SearchIcon, XIcon } from 'lucide-react'
+import { CheckSquareIcon, FileQuestionIcon, SearchIcon, XIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { hasFilters, EMPTY_FILTERS, type GalleryFilters, type GalleryPeriod, type GallerySort } from '@/models/taskPhoto'
+import {
+  EMPTY_FILTERS,
+  countLabel,
+  hasFilters,
+  type GalleryFilters,
+  type GalleryPeriod,
+  type GallerySort,
+} from '@/models/stepAttachment'
 
 const SELECT_CLASS =
   'h-8 rounded-lg border border-input bg-background px-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50'
@@ -11,6 +18,13 @@ const PERIODS: { value: GalleryPeriod; label: string }[] = [
   { value: 'last7', label: 'Últimos 7 dias' },
   { value: 'thisMonth', label: 'Este mês' },
   { value: 'range', label: 'Escolher datas…' },
+]
+
+const KINDS: { value: GalleryFilters['kind']; label: string }[] = [
+  { value: 'all', label: 'Tudo' },
+  { value: 'photo', label: 'Fotos' },
+  { value: 'text', label: 'Textos' },
+  { value: 'file', label: 'Arquivos' },
 ]
 
 const SORTS: { value: GallerySort; label: string }[] = [
@@ -32,7 +46,7 @@ interface GalleryToolbarProps {
   onToggleSelecting: () => void
 }
 
-/** Search, date and order of the gallery, plus "Faltam fotos" and "Selecionar". */
+/** Search, kind, date and order of the gallery, plus "Sem registro" and "Selecionar". */
 export function GalleryToolbar({
   filters,
   onFiltersChange,
@@ -51,16 +65,31 @@ export function GalleryToolbar({
     <div className="flex flex-col gap-2.5">
       <div className="flex flex-wrap items-center gap-2">
         <label className="relative min-w-48 flex-1 sm:max-w-80">
-          <span className="sr-only">Buscar fotos</span>
+          <span className="sr-only">Buscar na galeria</span>
           <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input
             type="search"
             value={filters.query}
             onChange={(event) => set({ query: event.target.value })}
-            placeholder="Buscar por passo ou tarefa"
+            placeholder="Buscar passo, tarefa, texto…"
             className="pl-8"
           />
         </label>
+
+        <div role="radiogroup" aria-label="Tipo" className="flex items-center rounded-lg border border-input p-0.5">
+          {KINDS.map((kind) => (
+            <button
+              key={kind.value}
+              type="button"
+              role="radio"
+              aria-checked={filters.kind === kind.value}
+              onClick={() => set({ kind: kind.value })}
+              className="h-7 rounded-md px-2.5 text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50 aria-checked:bg-primary aria-checked:text-primary-foreground"
+            >
+              {kind.label}
+            </button>
+          ))}
+        </div>
 
         <label className="flex items-center gap-1.5">
           <span className="sr-only">Período</span>
@@ -115,8 +144,8 @@ export function GalleryToolbar({
 
         <div className="ml-auto flex items-center gap-2">
           <Button variant="outline" size="sm" onClick={onOpenMissing} disabled={missingCount === 0}>
-            <ImageOffIcon />
-            Faltam fotos ({missingCount})
+            <FileQuestionIcon />
+            Sem registro ({missingCount})
           </Button>
           <Button variant={selecting ? 'default' : 'outline'} size="sm" onClick={onToggleSelecting} aria-pressed={selecting}>
             <CheckSquareIcon />
@@ -127,7 +156,7 @@ export function GalleryToolbar({
 
       {hasFilters(filters) && (
         <p className="flex items-center gap-2 text-sm text-muted-foreground">
-          {shown === 1 ? '1 foto' : `${shown} fotos`} de {total}
+          {countLabel(shown)} de {total}
           <Button variant="ghost" size="sm" onClick={() => onFiltersChange(EMPTY_FILTERS)}>
             <XIcon />
             Limpar filtros

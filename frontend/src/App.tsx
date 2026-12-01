@@ -3,7 +3,7 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router'
 import { AuthProvider } from '@/controllers/AuthProvider'
 import { RequireAuth } from '@/components/RequireAuth'
 import { usePreviewBubbleTheme } from '@/controllers/bubbleThemePreview'
-import { PhotosProvider } from '@/controllers/PhotosProvider'
+import { AttachmentsProvider } from '@/controllers/AttachmentsProvider'
 import { TasksProvider } from '@/controllers/TasksProvider'
 import { ToastProvider } from '@/controllers/ToastProvider'
 import { GalleryView } from '@/views/GalleryView'
@@ -36,9 +36,9 @@ export default function App() {
             element={
               <RequireAuth>
                 <TasksProvider>
-                  <PhotosProvider>
+                  <AttachmentsProvider>
                     <OverviewView />
-                  </PhotosProvider>
+                  </AttachmentsProvider>
                 </TasksProvider>
               </RequireAuth>
             }
@@ -48,9 +48,9 @@ export default function App() {
             element={
               <RequireAuth>
                 <TasksProvider>
-                  <PhotosProvider>
+                  <AttachmentsProvider>
                     <PickView />
-                  </PhotosProvider>
+                  </AttachmentsProvider>
                 </TasksProvider>
               </RequireAuth>
             }
@@ -60,9 +60,9 @@ export default function App() {
             element={
               <RequireAuth>
                 <TasksProvider>
-                  <PhotosProvider>
+                  <AttachmentsProvider>
                     <GalleryView />
-                  </PhotosProvider>
+                  </AttachmentsProvider>
                 </TasksProvider>
               </RequireAuth>
             }
@@ -72,9 +72,9 @@ export default function App() {
             element={
               <RequireAuth>
                 <TasksProvider>
-                  <PhotosProvider>
+                  <AttachmentsProvider>
                     <ProfileView />
-                  </PhotosProvider>
+                  </AttachmentsProvider>
                 </TasksProvider>
               </RequireAuth>
             }

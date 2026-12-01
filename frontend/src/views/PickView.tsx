@@ -10,9 +10,9 @@ import { AppBrand } from '@/components/AppBrand'
 import { ProfileButton } from '@/components/ProfileButton'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { PhotoPromptDialog } from '@/components/PhotoPromptDialog'
-import { SendPhotoButton, StepPhotoStrip } from '@/components/StepPhotos'
+import { AttachButton, StepAttachmentStrip } from '@/components/StepAttachments'
 import { SwipeCard, type SwipeDirection } from '@/components/SwipeCard'
-import { useStepPhotos } from '@/components/useStepPhotos'
+import { useStepAttachments } from '@/components/useStepAttachments'
 import { usePrefersReducedMotion } from '@/components/usePrefersReducedMotion'
 import { usePhotoPrompt } from '@/controllers/usePhotoPrompt'
 import { useTasks } from '@/controllers/useTasks'
@@ -31,7 +31,7 @@ import {
   stepsLeftOf,
   type DeckFilter,
 } from '@/models/suggestion'
-import { formatDay } from '@/models/taskPhoto'
+import { formatDay } from '@/models/stepAttachment'
 import { PROGRESS_LINK, ROUTES } from './routes'
 
 /**
@@ -405,7 +405,7 @@ function TodayItem({
   onToggleDone: () => void
   onRemove: () => void
 }) {
-  const photos = useStepPhotos(miniTask)
+  const photos = useStepAttachments(miniTask)
   return (
     <li
       className="flex flex-col gap-1.5 rounded-lg border-l-4 bg-card px-2 py-1.5 text-sm shadow-sm"
@@ -423,7 +423,7 @@ function TodayItem({
           </span>
           {mainTask && <span className="block truncate text-xs text-muted-foreground">{mainTask.name}</span>}
         </span>
-        <SendPhotoButton state={photos} compact />
+        <AttachButton state={photos} compact />
         <Button
           variant="ghost"
           size="icon-sm"
@@ -435,7 +435,7 @@ function TodayItem({
         </Button>
       </div>
       <div className="pl-6 empty:hidden">
-        <StepPhotoStrip state={photos} />
+        <StepAttachmentStrip state={photos} />
       </div>
       {photos.error && <p className="pl-6 text-xs text-destructive">{photos.error}</p>}
     </li>

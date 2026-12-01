@@ -1,4 +1,4 @@
-import { isPaletteColor } from './colors'
+import { isHexColor } from './colors'
 import { EFFORTS, MAX_DEADLINE_DAYS, MIN_DEADLINE_DAYS, type Effort, type MainTask } from './mainTask'
 
 export interface MainTaskInput {
@@ -8,7 +8,7 @@ export interface MainTaskInput {
   /** Raw text from the form. Empty means no deadline. */
   deadlineDays: string
   effort: Effort
-  /** The color already shown for the task (the draft in the bank). Kept only when it is a palette color. */
+  /** The color already shown for the task (the draft in the bank): a palette one or a custom one, as `#rrggbb`. */
   color?: string
 }
 
@@ -51,7 +51,7 @@ export function validateMainTaskInput(input: MainTaskInput): MainTaskInputValida
   }
 
   if (Object.keys(errors).length > 0) return { ok: false, errors }
-  const color = isPaletteColor(input.color) ? input.color.toLowerCase() : undefined
+  const color = isHexColor(input.color) ? input.color.toLowerCase() : undefined
   return { ok: true, cleaned: { name, description, steps, deadlineDays, effort: input.effort, color } }
 }
 

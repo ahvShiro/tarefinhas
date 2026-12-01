@@ -3,12 +3,15 @@ import { GripVerticalIcon, PlusIcon, Trash2Icon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
+import type { RaisedRange } from '@/models/effortSuggestion'
 import { insertionIndex, moveItem, newStep, type StepField } from './stepFields'
 
 interface StepListEditorProps {
   steps: StepField[]
   onChange: (steps: StepField[]) => void
   invalid?: boolean
+  /** Numbers raised by "Sugestão", by step id: they show in another color while the text is the suggested one. */
+  highlights?: Record<string, RaisedRange[]>
 }
 
 /**
@@ -19,7 +22,7 @@ interface StepListEditorProps {
  * CSS transform and scrolls, which breaks a floating copy. Here the row itself moves in the list while the pointer
  * goes up and down.
  */
-export function StepListEditor({ steps, onChange, invalid = false }: StepListEditorProps) {
+export function StepListEditor({ steps, onChange, invalid = false, highlights = {} }: StepListEditorProps) {
   const inputs = useRef(new Map<string, HTMLInputElement>())
   const rows = useRef(new Map<string, HTMLDivElement>())
   const [draggingId, setDraggingId] = useState<string | null>(null)
@@ -143,16 +146,17 @@ export function StepListEditor({ steps, onChange, invalid = false }: StepListEdi
             <GripVerticalIcon />
           </button>
           <span className="w-5 text-right text-xs text-muted-foreground">{index + 1}.</span>
-          <Input
+          <StepInput
             ref={(element) => {
               if (element) inputs.current.set(step.id, element)
               else inputs.current.delete(step.id)
             }}
             value={step.text}
-            onChange={(event) => update(step.id, event.target.value)}
+            ranges={highlights[step.id]}
+            onChange={(text) => update(step.id, text)}
             onKeyDown={(event) => handleKeyDown(event, index)}
             aria-label={`Passo ${index + 1}`}
-            aria-invalid={invalid}
+            invalid={invalid}
           />
           <Button
             type="button"
@@ -181,4 +185,68 @@ export function StepListEditor({ steps, onChange, invalid = false }: StepListEdi
       </Button>
     </div>
   )
+}
+
+interface StepInputProps {
+  ref: (element: HTMLInputElement | null) => void
+  value: string
+  ranges?: RaisedRange[]
+  onChange: (text: string) => void
+  onKeyDown: (event: KeyboardEvent<HTMLInputElement>) => void
+  'aria-label': string
+  invalid: boolean
+}
+
+/**
+ * A step field. With raised numbers, the field's own text turns transparent and a copy drawn over it (same font
+ * and padding, not clickable) shows the numbers in another color; the copy follows the field when it scrolls.
+ */
+function StepInput({ ref, value, ranges, onChange, onKeyDown, invalid, ...rest }: StepInputProps) {
+  const [scrollLeft, setScrollLeft] = useState(0)
+  const marked = ranges !== undefined && ranges.length > 0
+  return (
+    <div className="relative min-w-0 flex-1">
+      <Input
+        ref={ref}
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        onKeyDown={onKeyDown}
+        onScroll={(event) => setScrollLeft(event.currentTarget.scrollLeft)}
+        onSelect={(event) => setScrollLeft(event.currentTarget.scrollLeft)}
+        aria-label={rest['aria-label']}
+        aria-invalid={invalid}
+        className={cn(marked && 'text-transparent caret-foreground')}
+      />
+      {marked && (
+        <div
+          aria-hidden
+          className="pointer-events-none absolute inset-0 flex items-center overflow-hidden rounded-lg border border-transparent px-2.5 text-base whitespace-pre md:text-sm"
+        >
+          <span style={{ transform: `translateX(${-scrollLeft}px)` }}>
+            {pieces(value, ranges).map((piece, index) =>
+              piece.raised ? (
+                <span key={index} className="text-emerald-600 dark:text-emerald-400">
+                  {piece.text}
+                </span>
+              ) : (
+                <span key={index}>{piece.text}</span>
+              ),
+            )}
+          </span>
+        </div>
+      )}
+    </div>
+  )
+}
+
+function pieces(text: string, ranges: RaisedRange[]): { text: string; raised: boolean }[] {
+  const result: { text: string; raised: boolean }[] = []
+  let cursor = 0
+  for (const range of ranges) {
+    if (range.start > cursor) result.push({ text: text.slice(cursor, range.start), raised: false })
+    result.push({ text: text.slice(range.start, range.end), raised: true })
+    cursor = range.end
+  }
+  if (cursor < text.length) result.push({ text: text.slice(cursor), raised: false })
+  return result
 }

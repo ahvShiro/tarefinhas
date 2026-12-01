@@ -9,9 +9,8 @@ import {
 import { EFFORT_LABELS, type MainTask } from '@/models/mainTask'
 import type { MiniTask } from '@/models/miniTask'
 import { MiniTaskCard } from './MiniTaskCard'
-import { StepNoteEditor } from './StepNoteEditor'
-import { SendPhotoButton, StepPhotoList } from './StepPhotos'
-import { useStepPhotos } from './useStepPhotos'
+import { AttachButton, StepAttachmentList } from './StepAttachments'
+import { useStepAttachments } from './useStepAttachments'
 
 interface MiniTaskDetailDialogProps {
   miniTask?: MiniTask
@@ -38,18 +37,18 @@ function MiniTaskDetail({
   onToggleDone,
   onSetTime,
 }: Omit<MiniTaskDetailDialogProps, 'onClose'> & { miniTask: MiniTask; mainTask: MainTask }) {
-  const photos = useStepPhotos(miniTask)
+  const attachments = useStepAttachments(miniTask)
   const remaining = siblings
     .filter((sibling) => sibling.id !== miniTask.id && !sibling.done)
     .sort((a, b) => a.position - b.position)
 
   return (
     <DialogContent className="sm:max-w-md">
-      {/* "Enviar foto" sits at the top, next to the close button. */}
+      {/* "Anexar" sits at the top, next to the close button. */}
       <div className="absolute top-2 right-10">
-        <SendPhotoButton state={photos} />
+        <AttachButton state={attachments} />
       </div>
-      <DialogHeader className={photos.available ? 'pr-32' : undefined}>
+      <DialogHeader className={attachments.available ? 'pr-28' : undefined}>
         <div className="h-1.5 w-12 rounded-full" style={{ backgroundColor: mainTask.color }} />
         <DialogTitle>{mainTask.name}</DialogTitle>
         <DialogDescription className="whitespace-pre-wrap">{mainTask.description}</DialogDescription>
@@ -82,13 +81,8 @@ function MiniTaskDetail({
       </div>
 
       <div className="flex flex-col gap-1.5">
-        <h3 className="text-xs font-medium text-muted-foreground">Fotos do passo</h3>
-        <StepPhotoList state={photos} />
-      </div>
-
-      <div className="flex flex-col gap-1.5">
-        <h3 className="text-xs font-medium text-muted-foreground">Nota do passo</h3>
-        <StepNoteEditor key={miniTask.id} miniTaskId={miniTask.id} />
+        <h3 className="text-xs font-medium text-muted-foreground">Fotos, textos e arquivos</h3>
+        <StepAttachmentList state={attachments} />
       </div>
 
       <div className="flex flex-col gap-1.5">

@@ -538,7 +538,7 @@ export function TaskBank(props: TaskBankProps) {
             variant="outline"
             size="sm"
             onClick={exportBank}
-            title="Baixa as tarefas do banco num arquivo de texto (.txt)"
+            title="Baixa as tarefas do banco e o que está no Em foco num arquivo de texto (.txt)"
           >
             <FileDownIcon />
             Exportar

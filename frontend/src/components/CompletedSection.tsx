@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { BookmarkPlusIcon, ChevronRightIcon, ImageIcon, NotebookPenIcon, Trash2Icon, Undo2Icon } from 'lucide-react'
+import { BookmarkPlusIcon, ChevronRightIcon, ImageIcon, PaperclipIcon, StickyNoteIcon, Trash2Icon, Undo2Icon } from 'lucide-react'
 import { Link } from 'react-router'
 import { Button } from '@/components/ui/button'
 import {
@@ -10,16 +10,15 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-import { usePhotos } from '@/controllers/usePhotos'
-import { useStepNotes } from '@/controllers/useStepNotes'
+import { useAttachments } from '@/controllers/useAttachments'
 import { useTasks } from '@/controllers/useTasks'
 import { useTaskTemplates } from '@/controllers/useTaskTemplates'
 import { useToast } from '@/controllers/useToast'
 import { completedByWeek, completedDayKeys, doneTime, weekKeyOf } from '@/models/completed'
 import type { MainTask } from '@/models/mainTask'
 import type { MiniTask } from '@/models/miniTask'
-import { photoUrl } from '@/models/repositories/photoStore'
-import { formatDay } from '@/models/taskPhoto'
+import { photoUrl } from '@/models/repositories/attachmentStore'
+import { formatDay } from '@/models/stepAttachment'
 import { templateFromMainTask } from '@/models/taskTemplate'
 import { ROUTES } from '@/views/routes'
 import { CompletedStepDialog, CompletedTaskDialog } from './CompletedDialogs'
@@ -34,7 +33,7 @@ import { MonthCalendar } from './MonthCalendar'
  */
 export function CompletedSection() {
   const { loading, loadFailed, miniTasks, getMainTask, toggleDone, deleteMiniTask } = useTasks()
-  const { settleDeletedSteps } = usePhotos()
+  const { settleDeletedSteps } = useAttachments()
   const [weekKey, setWeekKey] = useState(() => weekKeyOf(new Date()))
   const weeks = useMemo(() => completedByWeek(miniTasks, getMainTask), [miniTasks, getMainTask])
   const doneDays = useMemo(() => completedDayKeys(miniTasks), [miniTasks])
@@ -204,10 +203,10 @@ function CompletedStep({
   onUndo: () => void
   onDelete: () => void
 }) {
-  const { photosOf } = usePhotos()
-  const { notes } = useStepNotes()
+  const { photosOf, textsOf, filesOf } = useAttachments()
   const photos = photosOf(miniTask.id)
-  const note = notes[miniTask.id]
+  const texts = textsOf(miniTask.id).length
+  const files = filesOf(miniTask.id).length
 
   return (
     <li className="flex items-center gap-1 rounded-md hover:bg-muted/50">
@@ -215,7 +214,7 @@ function CompletedStep({
         type="button"
         onClick={onOpen}
         className="flex min-w-0 flex-1 items-center gap-2 rounded-md px-1 py-1 text-left text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        title="Ver fotos e nota"
+        title="Ver fotos, textos e arquivos"
       >
         <span className="min-w-0 flex-1">
           <span className="block break-words">{miniTask.text}</span>
@@ -227,10 +226,16 @@ function CompletedStep({
                 {photos.length}
               </span>
             )}
-            {note && (
-              <span className="inline-flex items-center gap-0.5">
-                <NotebookPenIcon />
-                nota
+            {texts > 0 && (
+              <span className="inline-flex items-center gap-0.5" title="Textos">
+                <StickyNoteIcon />
+                {texts}
+              </span>
+            )}
+            {files > 0 && (
+              <span className="inline-flex items-center gap-0.5" title="Arquivos">
+                <PaperclipIcon />
+                {files}
               </span>
             )}
           </span>

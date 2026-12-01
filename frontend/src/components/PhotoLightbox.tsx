@@ -3,8 +3,8 @@ import { ChevronLeftIcon, ChevronRightIcon, DownloadIcon } from 'lucide-react'
 import { buttonVariants } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { cn } from '@/lib/utils'
-import { photoUrl } from '@/models/repositories/photoStore'
-import type { TaskPhoto } from '@/models/taskPhoto'
+import { photoUrl } from '@/models/repositories/attachmentStore'
+import type { TaskPhoto } from '@/models/stepAttachment'
 
 interface PhotoLightboxProps {
   /** The photos to go through (the photos of one step). */

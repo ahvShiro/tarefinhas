@@ -39,7 +39,7 @@ import { MiniTaskMenuContext, type MiniTaskMenuActions } from '@/controllers/min
 import { usePhotoPrompt } from '@/controllers/usePhotoPrompt'
 import { usePreferences } from '@/controllers/usePreferences'
 import { useToast } from '@/controllers/useToast'
-import { usePhotos } from '@/controllers/usePhotos'
+import { useAttachments } from '@/controllers/useAttachments'
 import { useTaskTemplates } from '@/controllers/useTaskTemplates'
 import { useTasks } from '@/controllers/useTasks'
 import { cn } from '@/lib/utils'
@@ -83,7 +83,7 @@ export function OverviewView() {
     postponeMiniTask,
     forgetMiniTask,
   } = useTasks()
-  const { photosOf, settleDeletedSteps } = usePhotos()
+  const { photosOf, settleDeletedSteps } = useAttachments()
   const photoCountOf = useCallback((miniTaskId: string) => photosOf(miniTaskId).length, [photosOf])
   const [formOpen, setFormOpen] = useState(false)
   // Wide screens: "Nova tarefa" opens a panel beside the bank, and the draft of the task shows in the bank while

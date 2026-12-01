@@ -7,10 +7,10 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-import { usePhotos } from '@/controllers/usePhotos'
+import { useAttachments } from '@/controllers/useAttachments'
 import type { MiniTask } from '@/models/miniTask'
-import { SendPhotoButton, StepPhotoStrip } from './StepPhotos'
-import { useStepPhotos } from './useStepPhotos'
+import { SendPhotoButton, StepAttachmentStrip } from './StepAttachments'
+import { useStepAttachments } from './useStepAttachments'
 
 interface PhotoPromptDialogProps {
   /** The step just checked as done. Undefined closes it. */
@@ -30,8 +30,8 @@ export function PhotoPromptDialog({ miniTask, onClose, onTurnOff }: PhotoPromptD
 }
 
 function PromptBody({ miniTask, onClose, onTurnOff }: Required<PhotoPromptDialogProps>) {
-  const photos = useStepPhotos(miniTask)
-  const { photosOf } = usePhotos()
+  const photos = useStepAttachments(miniTask)
+  const { photosOf } = useAttachments()
   const sent = photosOf(miniTask.id).length > 0
 
   return (
@@ -44,7 +44,7 @@ function PromptBody({ miniTask, onClose, onTurnOff }: Required<PhotoPromptDialog
             : `“${miniTask.text}”. Quer guardar uma foto de como você fez? Ela vai para a galeria.`}
         </DialogDescription>
       </DialogHeader>
-      <StepPhotoStrip state={photos} />
+      <StepAttachmentStrip state={photos} />
       {photos.error && <p className="text-xs text-destructive">{photos.error}</p>}
       <DialogFooter className="items-center sm:justify-between">
         {sent ? (

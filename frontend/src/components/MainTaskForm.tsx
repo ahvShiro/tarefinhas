@@ -1,13 +1,14 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { BookmarkPlusIcon } from 'lucide-react'
+import { BookmarkPlusIcon, PipetteIcon, SparklesIcon, Undo2Icon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { PALETTE } from '@/models/colors'
+import { isPaletteColor, PALETTE } from '@/models/colors'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import type { CreateMainTaskResult } from '@/controllers/tasksContext'
 import { useTaskTemplates } from '@/controllers/useTaskTemplates'
 import { cn } from '@/lib/utils'
+import { canSuggest, raiseLabel, raiseStep, type RaisedRange, type RaisedStep } from '@/models/effortSuggestion'
 import { DEFAULT_EFFORT, EFFORT_LABELS, EFFORTS, MAX_DEADLINE_DAYS, MIN_DEADLINE_DAYS, type Effort } from '@/models/mainTask'
 import type { MainTaskInput, MainTaskInputErrors } from '@/models/mainTaskInput'
 import { templateFrom, type TaskTemplate } from '@/models/taskTemplate'
@@ -21,6 +22,60 @@ function FieldError({ id, message }: { id: string; message?: string }) {
     <p id={id} className="text-xs text-destructive">
       {message}
     </p>
+  )
+}
+
+/** "Sugestão" applied: the steps as they were and as they became, by step id. */
+interface Suggestion {
+  originals: Record<string, string>
+  raised: Record<string, RaisedStep>
+  /** Set when the task had no amount and the suggestion raised the effort instead: from which to which. */
+  effort?: { from: Effort; to: Effort }
+}
+
+/** Raises the steps that have amounts. Null when none has. */
+function suggest(steps: StepField[], effort: Effort): Suggestion | null {
+  const originals: Record<string, string> = {}
+  const raised: Record<string, RaisedStep> = {}
+  for (const step of steps) {
+    const result = raiseStep(step.text, effort)
+    if (!result) continue
+    originals[step.id] = step.text
+    raised[step.id] = result
+  }
+  return Object.keys(raised).length === 0 ? null : { originals, raised }
+}
+
+/**
+ * "Personalizada": a swatch after the 16 palette colors that opens the browser's own color picker (any color,
+ * with the hex code). While no custom color is picked it shows a color wheel; once picked, that color.
+ */
+function CustomColorButton({ color, onPick }: { color?: string; onPick: (color: string) => void }) {
+  const custom = color !== undefined && !isPaletteColor(color)
+  return (
+    <label
+      title={custom ? `Cor personalizada ${color}` : 'Escolher outra cor'}
+      className={cn(
+        'relative grid size-7 cursor-pointer place-content-center rounded-full ring-offset-2 ring-offset-background has-focus-visible:ring-2 has-focus-visible:ring-ring',
+        custom && 'ring-2 ring-foreground',
+      )}
+      style={{
+        background: custom
+          ? color
+          : 'conic-gradient(#ef4444, #f59e0b, #84cc16, #10b981, #06b6d4, #3b82f6, #8b5cf6, #d946ef, #ef4444)',
+      }}
+    >
+      <span className="grid size-4 place-content-center rounded-full bg-background/85 text-foreground [&_svg]:size-2.5">
+        <PipetteIcon />
+      </span>
+      <input
+        type="color"
+        aria-label="Cor personalizada"
+        value={custom ? color : '#6366f1'}
+        onChange={(event) => onPick(event.target.value.toLowerCase())}
+        className="absolute inset-0 size-full cursor-pointer opacity-0"
+      />
+    </label>
   )
 }
 
@@ -61,6 +116,66 @@ export function MainTaskForm({ onSubmit, onDone, onDraftChange, color, className
   const { templates, save: saveTemplate, remove: removeTemplate } = useTaskTemplates()
   // Answer to "Salvar como modelo", shown for a moment under the buttons.
   const [templateNote, setTemplateNote] = useState<{ text: string; error: boolean } | null>(null)
+  const [suggestion, setSuggestion] = useState<Suggestion | null>(null)
+
+  // A step still showing the suggested text keeps its numbers colored; once edited, it is the person's text.
+  const highlights: Record<string, RaisedRange[]> = {}
+  for (const step of steps) {
+    const raised = suggestion?.raised[step.id]
+    if (raised && raised.text === step.text) highlights[step.id] = raised.ranges
+  }
+  // The effort raised by the suggestion, while the person keeps it.
+  const raisedEffort = suggestion?.effort && suggestion.effort.to === effort ? suggestion.effort : undefined
+  const suggestionShown = Object.keys(highlights).length > 0 || raisedEffort !== undefined
+  const texts = steps.map((step) => step.text)
+  const hasAmounts = canSuggest(texts)
+  // Without amounts, the suggestion raises the effort one level: only when there is a step and room to go up.
+  const nextEffort = EFFORTS[EFFORTS.indexOf(effort) + 1]
+  const canRaiseEffort = !hasAmounts && nextEffort !== undefined && texts.some((text) => text.trim() !== '')
+  const canRaise = suggestionShown || hasAmounts || canRaiseEffort
+
+  function toggleSuggestion() {
+    if (suggestionShown && suggestion) {
+      // Back to the numbers of before, only in the steps the person did not change; and to the effort of before.
+      setSteps(steps.map((step) => (highlights[step.id] ? { ...step, text: suggestion.originals[step.id] } : step)))
+      if (raisedEffort) setEffort(raisedEffort.from)
+      setSuggestion(null)
+      return
+    }
+    if (canRaiseEffort) {
+      setEffort(nextEffort)
+      setSuggestion({ originals: {}, raised: {}, effort: { from: effort, to: nextEffort } })
+      return
+    }
+    const next = suggest(steps, effort)
+    if (!next) return
+    setSteps(steps.map((step) => (next.raised[step.id] ? { ...step, text: next.raised[step.id].text } : step)))
+    setSuggestion(next)
+  }
+
+  // Another effort while the suggestion shows: the raise follows it, from the numbers of before. A raised effort
+  // that the person changes by hand is theirs: the suggestion ends.
+  function changeEffort(next: Effort) {
+    setEffort(next)
+    if (raisedEffort) {
+      if (next !== raisedEffort.to) setSuggestion(null)
+      return
+    }
+    if (!suggestionShown || !suggestion) return
+    const originals: Record<string, string> = {}
+    const raised: Record<string, RaisedStep> = {}
+    const nextSteps = steps.map((step) => {
+      if (!highlights[step.id]) return step
+      const original = suggestion.originals[step.id]
+      const result = raiseStep(original, next)
+      if (!result) return step
+      originals[step.id] = original
+      raised[step.id] = result
+      return { ...step, text: result.text }
+    })
+    setSteps(nextSteps)
+    setSuggestion({ originals, raised })
+  }
 
   useEffect(() => {
     onDraftChange?.({ name, steps, color: pickedColor })
@@ -72,6 +187,7 @@ export function MainTaskForm({ onSubmit, onDone, onDraftChange, color, className
     setSteps(template.steps.map((text) => newStep(text)))
     setDeadlineDays(template.deadlineDays === undefined ? '' : String(template.deadlineDays))
     setEffort(template.effort)
+    setSuggestion(null)
     setErrors({})
     setTemplateNote(null)
   }
@@ -149,8 +265,31 @@ export function MainTaskForm({ onSubmit, onDone, onDraftChange, color, className
         </div>
 
         <fieldset className="flex flex-col gap-1.5" aria-describedby="main-task-steps-error">
-          <legend className="mb-1.5 text-sm font-medium">Passos</legend>
-          <StepListEditor steps={steps} onChange={setSteps} invalid={Boolean(errors.steps)} />
+          <legend className="mb-1.5 flex h-6 w-full items-center justify-between text-sm font-medium">
+            Passos
+            {canRaise && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="xs"
+                onClick={toggleSuggestion}
+                title={
+                  suggestionShown
+                    ? raisedEffort
+                      ? `Volta ao esforço ${EFFORT_LABELS[raisedEffort.from]}`
+                      : 'Volta aos números de antes'
+                    : canRaiseEffort
+                      ? `Sobe o esforço para ${EFFORT_LABELS[nextEffort]}`
+                      : `Aumenta um pouco as quantidades dos passos (${raiseLabel(effort)}, pelo esforço ${EFFORT_LABELS[effort]})`
+                }
+                className="-mr-2 font-normal text-muted-foreground"
+              >
+                {suggestionShown ? <Undo2Icon /> : <SparklesIcon />}
+                {suggestionShown ? 'Desfazer' : 'Sugestão'}
+              </Button>
+            )}
+          </legend>
+          <StepListEditor steps={steps} onChange={setSteps} invalid={Boolean(errors.steps)} highlights={highlights} />
           <FieldError id="main-task-steps-error" message={errors.steps} />
         </fieldset>
 
@@ -170,6 +309,7 @@ export function MainTaskForm({ onSubmit, onDone, onDraftChange, color, className
                 style={{ backgroundColor: option }}
               />
             ))}
+            <CustomColorButton color={pickedColor} onPick={setPickedColor} />
           </div>
           {pickedColor === undefined && (
             <p className="text-xs text-muted-foreground">Sem escolher, o sistema usa uma cor que nenhuma tarefa usa.</p>
@@ -186,7 +326,12 @@ export function MainTaskForm({ onSubmit, onDone, onDraftChange, color, className
                 size="sm"
                 variant={effort === option ? 'default' : 'outline'}
                 aria-pressed={effort === option}
-                onClick={() => setEffort(option)}
+                onClick={() => changeEffort(option)}
+                className={cn(
+                  raisedEffort?.to === option &&
+                    'bg-emerald-600 text-white hover:bg-emerald-600/90 dark:bg-emerald-500 dark:text-white dark:hover:bg-emerald-500/90',
+                )}
+                title={raisedEffort?.to === option ? 'Sugestão' : undefined}
               >
                 {EFFORT_LABELS[option]}
               </Button>

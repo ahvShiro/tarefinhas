@@ -7,7 +7,7 @@ import { downloadBlob, textFile } from '@/lib/download'
 import { bankDayFileName, bankOnDay } from '@/models/bankHistory'
 import { groupsAsText } from '@/models/exportTasks'
 import { EFFORT_LABELS } from '@/models/mainTask'
-import { formatDay } from '@/models/taskPhoto'
+import { formatDay } from '@/models/stepAttachment'
 import { MonthCalendar } from './MonthCalendar'
 
 function dayKey(date: Date): string {

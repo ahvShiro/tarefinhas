@@ -7,19 +7,19 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-import { formatDay } from '@/models/taskPhoto'
+import { formatDay } from '@/models/stepAttachment'
 import type { MainTask } from '@/models/mainTask'
 import type { MiniTask } from '@/models/miniTask'
-import { SendPhotoButton, StepPhotoStrip } from './StepPhotos'
-import { useStepPhotos } from './useStepPhotos'
+import { AttachButton, StepAttachmentStrip } from './StepAttachments'
+import { useStepAttachments } from './useStepAttachments'
 
-/** Deleting photos is permanent, so the person confirms first. */
-export function DeletePhotosDialog({
+/** Deleting from the gallery is permanent, so the person confirms first. */
+export function DeleteAttachmentsDialog({
   count,
   onConfirm,
   onClose,
 }: {
-  /** How many photos. 0 closes the dialog. */
+  /** How many items. 0 closes the dialog. */
   count: number
   onConfirm: () => void
   onClose: () => void
@@ -29,10 +29,10 @@ export function DeletePhotosDialog({
       {count > 0 && (
         <DialogContent className="sm:max-w-sm">
           <DialogHeader>
-            <DialogTitle>{count === 1 ? 'Apagar foto?' : `Apagar ${count} fotos?`}</DialogTitle>
+            <DialogTitle>{count === 1 ? 'Apagar este registro?' : `Apagar ${count} registros?`}</DialogTitle>
             <DialogDescription>
-              {count === 1 ? 'A foto será apagada' : 'As fotos serão apagadas'} deste computador e não dá para desfazer.
-              Os passos continuam feitos.
+              {count === 1 ? 'Ele será apagado' : 'Eles serão apagados'} deste computador e não dá para desfazer. Os
+              passos continuam feitos.
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
@@ -55,8 +55,8 @@ export function DeletePhotosDialog({
   )
 }
 
-/** "Faltam fotos": steps that are done but have no photo, each with a button to send one. */
-export function MissingPhotosDialog({
+/** "Sem registro": steps that are done but have nothing attached, each with "Anexar". */
+export function StepsWithoutRecordsDialog({
   open,
   steps,
   onClose,
@@ -69,13 +69,13 @@ export function MissingPhotosDialog({
     <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
       <DialogContent className="max-h-[calc(100dvh-2rem)] content-start overflow-y-auto sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>Faltam fotos ({steps.length})</DialogTitle>
+          <DialogTitle>Sem registro ({steps.length})</DialogTitle>
           <DialogDescription>
-            Passos feitos que ainda não têm foto. Envie uma de como você fez e ela entra na galeria.
+            Passos feitos que ainda não têm foto, texto nem arquivo. Anexe algo de como você fez e entra na galeria.
           </DialogDescription>
         </DialogHeader>
         {steps.length === 0 ? (
-          <p className="text-sm text-muted-foreground">Todos os passos feitos já têm foto.</p>
+          <p className="text-sm text-muted-foreground">Todos os passos feitos já têm algum registro.</p>
         ) : (
           <ul className="flex flex-col gap-1.5">
             {steps.map(({ miniTask, mainTask }) => (
@@ -89,7 +89,7 @@ export function MissingPhotosDialog({
 }
 
 function MissingStep({ miniTask, mainTask }: { miniTask: MiniTask; mainTask: MainTask }) {
-  const photos = useStepPhotos(miniTask)
+  const photos = useStepAttachments(miniTask)
   return (
     <li
       className="flex flex-col gap-1.5 rounded-lg border-l-4 bg-card px-3 py-2 text-sm shadow-sm"
@@ -103,9 +103,9 @@ function MissingStep({ miniTask, mainTask }: { miniTask: MiniTask; mainTask: Mai
             {miniTask.doneAt && ` · feito em ${formatDay(miniTask.doneAt)}`}
           </span>
         </span>
-        <SendPhotoButton state={photos} />
+        <AttachButton state={photos} />
       </div>
-      <StepPhotoStrip state={photos} />
+      <StepAttachmentStrip state={photos} />
       {photos.error && <p className="text-xs text-destructive">{photos.error}</p>}
     </li>
   )

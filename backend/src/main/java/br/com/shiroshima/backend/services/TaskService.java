@@ -62,8 +62,8 @@ public class TaskService {
         mainTask.setDescription(request.description().trim());
         mainTask.setDeadlineDays(request.deadlineDays());
         mainTask.setEffort(request.effort() == null ? Effort.DEFAULT : request.effort());
-        // The app sends the color it already shows; anything outside the palette is ignored.
-        mainTask.setColor(ColorPalette.contains(request.color())
+        // The app sends the color it already shows: a palette one or a custom one (the DTO checks #rrggbb).
+        mainTask.setColor(request.color() != null
                 ? request.color().toLowerCase(java.util.Locale.ROOT)
                 : ColorPalette.pickRandomColor());
         mainTask.setCreatedAt(now);

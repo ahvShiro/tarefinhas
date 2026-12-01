@@ -1,3 +1,5 @@
+import { format, parseISO } from 'date-fns'
+import { ptBR } from 'date-fns/locale'
 import { EFFORT_LABELS, getDeadline, type MainTask } from './mainTask'
 import { isInTaskBank, type MiniTask } from './miniTask'
 
@@ -38,10 +40,51 @@ export function groupsAsText(title: string, groups: ExportGroup[], reference: Da
   ].join('\n\n')
 }
 
+function dayKey(date: Date): string {
+  return format(date, 'yyyy-MM-dd')
+}
+
+/**
+ * What is in "Em foco", as text: the steps planned for today or later and not done, by day (the earliest first),
+ * the ones without a time first and then by time, each with its task. Empty string when nothing is planned.
+ */
+export function focusAsText(mainTasks: MainTask[], miniTasks: MiniTask[], now = new Date()): string {
+  const today = dayKey(now)
+  const names = new Map(mainTasks.map((mainTask) => [mainTask.id, mainTask.name]))
+  const planned = miniTasks
+    .filter((miniTask) => miniTask.scheduledDate !== undefined && miniTask.scheduledDate >= today && !miniTask.done)
+    .filter((miniTask) => names.has(miniTask.mainTaskId))
+    .sort(
+      (a, b) =>
+        a.scheduledDate!.localeCompare(b.scheduledDate!) ||
+        (a.scheduledTime ?? '').localeCompare(b.scheduledTime ?? '') ||
+        a.position - b.position,
+    )
+  if (planned.length === 0) return ''
+  const blocks: string[] = []
+  let current = ''
+  let lines: string[] = []
+  for (const miniTask of planned) {
+    if (miniTask.scheduledDate !== current) {
+      if (lines.length > 0) blocks.push(lines.join('\n'))
+      current = miniTask.scheduledDate!
+      const date = parseISO(current)
+      const weekday = format(date, 'EEEE', { locale: ptBR })
+      lines = [`## ${weekday.charAt(0).toUpperCase()}${weekday.slice(1)}, ${day(date)}${current === today ? ' (hoje)' : ''}`]
+    }
+    const when = miniTask.scheduledTime ?? 'Sem hora'
+    lines.push(`- ${when} · ${miniTask.text} (tarefa: ${names.get(miniTask.mainTaskId)})`)
+  }
+  blocks.push(lines.join('\n'))
+  const count = planned.length
+  const title = `# Em foco: ${count} ${count === 1 ? 'passo planejado' : 'passos planejados'}, de hoje em diante`
+  return [title, ...blocks].join('\n\n')
+}
+
 /**
  * The task bank as plain text (the "Exportar" .txt file, which can also be pasted into an AI chat): each MainTask
- * with steps in the bank (not done), with description, effort, deadline and the steps in order. Steps already
- * planned or done are left out, as the spec says ("copia as tarefas do banco").
+ * with steps in the bank (not done), with description, effort, deadline and the steps in order; then what is
+ * planned in "Em foco" (`focusAsText`), by day. Done steps are left out.
  */
 export function bankAsText(mainTasks: MainTask[], miniTasks: MiniTask[], now = new Date()): string {
   const groups = [...mainTasks]
@@ -53,7 +96,9 @@ export function bankAsText(mainTasks: MainTask[], miniTasks: MiniTask[], now = n
         .sort((a, b) => a.position - b.position),
     }))
     .filter((group) => group.steps.length > 0)
-  return groupsAsText(`Meu banco de tarefas (Tarefinhas), em ${day(now)}`, groups, now)
+  const bank = groupsAsText(`Meu banco de tarefas (Tarefinhas), em ${day(now)}`, groups, now)
+  const focus = focusAsText(mainTasks, miniTasks, now)
+  return focus === '' ? bank : `${bank}\n\n${focus}`
 }
 
 /** Name of the exported file: `tarefinhas-banco-<yyyy-mm-dd>.txt`. */

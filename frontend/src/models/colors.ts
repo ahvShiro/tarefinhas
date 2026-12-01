@@ -33,3 +33,8 @@ export function pickFreeColor(usedColors: string[], random: () => number = Math.
 export function isPaletteColor(color: string | undefined): color is string {
   return color !== undefined && (PALETTE as readonly string[]).includes(color.toLowerCase())
 }
+
+/** Any color as `#rrggbb`: the palette ones or one the person picked ("Personalizada"). */
+export function isHexColor(color: string | undefined): color is string {
+  return color !== undefined && /^#[0-9a-fA-F]{6}$/.test(color)
+}
