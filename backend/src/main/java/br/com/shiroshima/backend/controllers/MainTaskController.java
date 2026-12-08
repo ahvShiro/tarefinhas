@@ -3,6 +3,7 @@ package br.com.shiroshima.backend.controllers;
 import java.util.UUID;
 
 import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -12,7 +13,9 @@ import org.springframework.web.bind.annotation.RestController;
 
 import br.com.shiroshima.backend.dtos.CreateMainTaskRequest;
 import br.com.shiroshima.backend.dtos.CreateMiniTaskRequest;
+import br.com.shiroshima.backend.dtos.UpdateMainTaskRequest;
 import br.com.shiroshima.backend.dtos.MiniTaskGroupResponse;
+import br.com.shiroshima.backend.dtos.MiniTaskGroupResponse.MainTaskSummary;
 import br.com.shiroshima.backend.dtos.MiniTaskGroupResponse.MiniTaskSummary;
 import br.com.shiroshima.backend.services.TaskService;
 import jakarta.validation.Valid;
@@ -29,6 +32,12 @@ public class MainTaskController {
     @ResponseStatus(HttpStatus.CREATED)
     public MiniTaskGroupResponse createMainTask(@Valid @RequestBody CreateMainTaskRequest request) {
         return taskService.createMainTask(request);
+    }
+
+    /** "Editar tarefa": changes only the fields in the body. */
+    @PatchMapping("/{id}")
+    public MainTaskSummary updateMainTask(@PathVariable UUID id, @Valid @RequestBody UpdateMainTaskRequest request) {
+        return taskService.updateMainTask(id, request);
     }
 
     @PostMapping("/{id}/mini-tasks")

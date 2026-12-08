@@ -1,5 +1,4 @@
 import { useState, type FormEvent } from 'react'
-import { InfoIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -78,11 +77,6 @@ function EditForm({ mainTask, steps, onSubmit, onClose }: Required<Omit<EditMain
         <DialogTitle>Editar tarefa</DialogTitle>
         <DialogDescription>Para tirar um passo, use “Deletar” no menu dele. Para somar um, “Novo passo”.</DialogDescription>
       </DialogHeader>
-
-      <p className="flex items-start gap-2 rounded-md bg-amber-100 px-3 py-2 text-xs text-amber-950 dark:bg-amber-950/60 dark:text-amber-100 [&_svg]:mt-px [&_svg]:size-4 [&_svg]:shrink-0">
-        <InfoIcon />
-        Por enquanto a edição vale até recarregar a página: o servidor ainda não salva edições.
-      </p>
 
       <form noValidate onSubmit={handleSubmit} className="flex flex-col gap-4">
         <div className="flex flex-col gap-1.5">

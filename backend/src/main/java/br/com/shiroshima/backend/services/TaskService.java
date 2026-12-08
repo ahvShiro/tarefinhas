@@ -14,6 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import br.com.shiroshima.backend.dtos.CreateMainTaskRequest;
 import br.com.shiroshima.backend.dtos.CreateMiniTaskRequest;
+import br.com.shiroshima.backend.dtos.UpdateMainTaskRequest;
 import br.com.shiroshima.backend.dtos.MiniTaskGroupResponse;
 import br.com.shiroshima.backend.dtos.MiniTaskGroupResponse.MainTaskSummary;
 import br.com.shiroshima.backend.dtos.MiniTaskGroupResponse.MiniTaskSummary;
@@ -88,28 +89,47 @@ public class TaskService {
     /** A new step at the end of the MainTask, not done. In the task bank, or on a day when scheduledDate is set. */
     @Transactional
     public MiniTaskSummary createMiniTask(UUID mainTaskId, CreateMiniTaskRequest request) {
-        MainTask mainTask = mainTaskRepository.findByIdAndUser(mainTaskId, userService.fetchAuthenticatedUser())
-                .orElseThrow(() -> new NotFoundException("Tarefa não encontrada."));
+        MainTask mainTask = fetchOwnMainTask(mainTaskId);
 
         MiniTask miniTask = new MiniTask();
         miniTask.setMainTask(mainTask);
         miniTask.setText(request.text().trim());
         miniTask.setPosition(miniTaskRepository.findMaxPosition(mainTask) + 1);
-        applySchedule(miniTask, request.scheduledDate(), request.scheduledTime());
+        applySchedule(miniTask, request.scheduledDate(), parseTime(request.scheduledTime()));
         miniTask.setCreatedAt(Instant.now());
         return MiniTaskSummary.from(miniTaskRepository.save(miniTask));
     }
 
-    /** Checks as done, starts, schedules or moves back to the bank. See UpdateMiniTaskRequest for missing fields. */
+    /** "Editar tarefa": changes only the fields in the body (see UpdateMainTaskRequest). */
+    @Transactional
+    public MainTaskSummary updateMainTask(UUID mainTaskId, UpdateMainTaskRequest request) {
+        MainTask mainTask = fetchOwnMainTask(mainTaskId);
+        if (request.getName() != null) mainTask.setName(request.getName().trim());
+        if (request.getDescription() != null) mainTask.setDescription(request.getDescription().trim());
+        if (request.hasDeadlineDays()) mainTask.setDeadlineDays(request.getDeadlineDays());
+        if (request.getEffort() != null) mainTask.setEffort(request.getEffort());
+        return MainTaskSummary.from(mainTask);
+    }
+
+    /**
+     * Edits the text, checks as done, starts, schedules or moves back to the bank. Changes only the fields in the
+     * body (see UpdateMiniTaskRequest).
+     */
     @Transactional
     public MiniTaskSummary updateMiniTask(UUID miniTaskId, UpdateMiniTaskRequest request) {
         MiniTask miniTask = fetchOwnMiniTask(miniTaskId);
-        if (request.done() != null && request.done() != miniTask.isDone()) {
-            miniTask.setDone(request.done());
-            miniTask.setDoneAt(request.done() ? Instant.now() : null);
+        if (request.getText() != null) miniTask.setText(request.getText().trim());
+        if (request.getDone() != null && request.getDone() != miniTask.isDone()) {
+            miniTask.setDone(request.getDone());
+            miniTask.setDoneAt(request.getDone() ? Instant.now() : null);
         }
-        if (request.inProgress() != null) miniTask.setInProgress(request.inProgress());
-        applySchedule(miniTask, request.scheduledDate(), request.scheduledTime());
+        if (request.getInProgress() != null) miniTask.setInProgress(request.getInProgress());
+
+        LocalDate date = request.hasScheduledDate() ? request.getScheduledDate() : miniTask.getScheduledDate();
+        LocalTime time = request.hasScheduledTime() ? parseTime(request.getScheduledTime()) : miniTask.getScheduledTime();
+        // Back to the bank without a time in the body: the old time goes too.
+        if (date == null && !request.hasScheduledTime()) time = null;
+        applySchedule(miniTask, date, time);
         return MiniTaskSummary.from(miniTask);
     }
 
@@ -124,16 +144,26 @@ public class TaskService {
         if (isLastStep) mainTask.setDeletedAt(now);
     }
 
+    private MainTask fetchOwnMainTask(UUID mainTaskId) {
+        return mainTaskRepository.findByIdAndUser(mainTaskId, userService.fetchAuthenticatedUser())
+                .orElseThrow(() -> new NotFoundException("Tarefa não encontrada."));
+    }
+
     private MiniTask fetchOwnMiniTask(UUID miniTaskId) {
         return miniTaskRepository.findByIdAndUser(miniTaskId, userService.fetchAuthenticatedUser())
                 .orElseThrow(() -> new NotFoundException("Passo não encontrado."));
     }
 
-    private static void applySchedule(MiniTask miniTask, LocalDate date, String time) {
+    private static LocalTime parseTime(String time) {
+        return time == null ? null : LocalTime.parse(time);
+    }
+
+    /** A time needs a day. */
+    private static void applySchedule(MiniTask miniTask, LocalDate date, LocalTime time) {
         if (date == null && time != null) {
             throw new BusinessException("scheduledTime", "Escolha o dia antes da hora.");
         }
         miniTask.setScheduledDate(date);
-        miniTask.setScheduledTime(time == null ? null : LocalTime.parse(time));
+        miniTask.setScheduledTime(time);
     }
 }

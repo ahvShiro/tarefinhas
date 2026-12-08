@@ -3,6 +3,7 @@ package br.com.shiroshima.backend.models;
 import java.time.Instant;
 import java.util.UUID;
 
+import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.SQLRestriction;
 
 import jakarta.persistence.Column;
@@ -49,9 +50,12 @@ public class MainTask {
     /** Days after createdAt. Null when the task has no deadline. */
     private Integer deadlineDays;
 
-    // The default fills the rows saved before this column existed (ddl-auto=update).
+    // The default fills the rows saved before this column existed (ddl-auto=update). Type and default go apart, not
+    // in a columnDefinition: Hibernate cannot compare that text with the database, so on every start it tried an
+    // "alter column ... set data type varchar(10) default ..." that Postgres rejects.
     @Enumerated(EnumType.STRING)
-    @Column(nullable = false, columnDefinition = "varchar(10) default 'MEDIUM'")
+    @Column(nullable = false, length = 10)
+    @ColumnDefault("'MEDIUM'")
     private Effort effort = Effort.DEFAULT;
 
     @Column(nullable = false)

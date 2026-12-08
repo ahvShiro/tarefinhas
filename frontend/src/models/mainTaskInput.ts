@@ -87,6 +87,24 @@ export interface CleanMainTaskEdit {
   steps: { id: string; text: string }[]
 }
 
+/** Fields of a MainTask to change ("Editar tarefa"). A missing field stays as it is; `deadlineDays: null` removes it. */
+export interface MainTaskChanges {
+  name?: string
+  description?: string
+  deadlineDays?: number | null
+  effort?: Effort
+}
+
+/** The fields of a valid edit that differ from the saved MainTask. Empty when nothing changed. */
+export function mainTaskChanges(saved: MainTask, edit: CleanMainTaskEdit): MainTaskChanges {
+  const changes: MainTaskChanges = {}
+  if (edit.name !== saved.name) changes.name = edit.name
+  if (edit.description !== saved.description) changes.description = edit.description
+  if (edit.deadlineDays !== saved.deadlineDays) changes.deadlineDays = edit.deadlineDays ?? null
+  if (edit.effort !== saved.effort) changes.effort = edit.effort
+  return changes
+}
+
 export type MainTaskEditValidation =
   | { ok: true; cleaned: CleanMainTaskEdit }
   | { ok: false; errors: MainTaskInputErrors }

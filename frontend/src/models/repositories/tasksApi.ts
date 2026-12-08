@@ -1,6 +1,5 @@
-import { EditNotSupportedError } from './types'
 import type { Effort, MainTask } from '../mainTask'
-import type { CleanMainTaskInput } from '../mainTaskInput'
+import type { CleanMainTaskInput, MainTaskChanges } from '../mainTaskInput'
 import type { MiniTask } from '../miniTask'
 import { request } from './apiClient'
 import type { NewMiniTask, TaskRepository, TaskSnapshot } from './types'
@@ -104,10 +103,12 @@ export function createApiTaskRepository(): TaskRepository {
     },
 
     async updateMiniTask(miniTask: MiniTask) {
-      // The schedule goes every time: null there means "in the task bank" or "no time" (UpdateMiniTaskRequest).
+      // Every field goes, so the step is saved as the screen has it. Null in the schedule means "in the task bank"
+      // or "no time"; a missing field would keep the saved value (UpdateMiniTaskRequest).
       const updated = await request<ApiMiniTask>(`/mini-tasks/${miniTask.id}`, {
         method: 'PATCH',
         body: {
+          text: miniTask.text,
           done: miniTask.done,
           inProgress: miniTask.inProgress,
           scheduledDate: miniTask.scheduledDate ?? null,
@@ -121,10 +122,9 @@ export function createApiTaskRepository(): TaskRepository {
       await request<void>(`/mini-tasks/${miniTaskId}`, { method: 'DELETE' })
     },
 
-    // The API has no route to edit yet (no PATCH /main-tasks/{id}; PATCH /mini-tasks/{id} has no text and always
-    // applies the schedule). When the backend adds them, call them here; nothing else changes.
-    async editMainTask() {
-      throw new EditNotSupportedError()
+    // Only the changed fields go: the API keeps what is missing, and null deadlineDays removes the deadline.
+    async updateMainTask(mainTaskId: string, changes: MainTaskChanges) {
+      return toMainTask(await request<ApiMainTask>(`/main-tasks/${mainTaskId}`, { method: 'PATCH', body: changes }))
     },
   }
 }

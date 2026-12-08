@@ -4,8 +4,7 @@ import type { MainTaskEditInput, MainTaskInput, MainTaskInputErrors } from '@/mo
 import type { MiniTask } from '@/models/miniTask'
 
 export type CreateMainTaskResult = { ok: true } | { ok: false; errors: MainTaskInputErrors }
-/** `savedOnServer: false`: the change shows now but is lost on reload (the backend cannot save edits yet). */
-export type EditMainTaskResult = { ok: true; savedOnServer: boolean } | { ok: false; errors: MainTaskInputErrors }
+export type EditMainTaskResult = { ok: true } | { ok: false; errors: MainTaskInputErrors }
 
 export interface TasksContextValue {
   loading: boolean

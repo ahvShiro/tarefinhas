@@ -534,7 +534,7 @@ export function OverviewView() {
           onSubmit={async (mainTaskId, input) => {
             const result = await editMainTask(mainTaskId, input)
             if (result.ok) {
-              toast(result.savedOnServer ? 'Tarefa atualizada.' : 'Tarefa atualizada nesta tela (o servidor ainda não salva edições).', result.savedOnServer ? 'success' : 'info')
+              toast('Tarefa atualizada.', 'success')
             }
             return result
           }}

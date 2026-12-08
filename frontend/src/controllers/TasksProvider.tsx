@@ -3,6 +3,7 @@ import { pickFreeColor } from '@/models/colors'
 import type { MainTask } from '@/models/mainTask'
 import {
   duplicateMainTaskInput,
+  mainTaskChanges,
   validateMainTaskEdit,
   validateMainTaskInput,
   type MainTaskEditInput,
@@ -21,7 +22,6 @@ import {
 import { moveToToday, splitOverdue, todayKey } from '@/models/overdue'
 import { ApiError, FORM_ERROR_KEY } from '@/models/repositories/apiClient'
 import { createApiTaskRepository } from '@/models/repositories/tasksApi'
-import { EditNotSupportedError } from '@/models/repositories/types'
 import {
   TasksContext,
   type CreateMainTaskResult,
@@ -164,39 +164,27 @@ export function TasksProvider({ children }: { children: ReactNode }) {
       const validation = validateMainTaskEdit(input)
       if (!validation.ok) return validation
       const { cleaned } = validation
-      let savedOnServer = true
-      try {
-        await repository.editMainTask(mainTaskId, cleaned)
-      } catch (error) {
-        // Until the backend has the route, the change shows now and goes away on reload.
-        if (!(error instanceof EditNotSupportedError)) {
-          return { ok: false, errors: { name: error instanceof Error ? error.message : 'Não foi possível salvar.' } }
-        }
-        savedOnServer = false
-      }
-      const texts = new Map(cleaned.steps.map((step) => [step.id, step.text]))
-      setMainTasks((list) =>
-        list.map((mainTask) =>
-          mainTask.id === mainTaskId
-            ? {
-                ...mainTask,
-                name: cleaned.name,
-                description: cleaned.description,
-                deadlineDays: cleaned.deadlineDays,
-                effort: cleaned.effort,
-              }
-            : mainTask,
-        ),
-      )
-      setMiniTasks((list) =>
-        list.map((miniTask) => {
-          const text = texts.get(miniTask.id)
-          return text === undefined ? miniTask : { ...miniTask, text }
-        }),
-      )
-      return { ok: true, savedOnServer }
+      const saved = mainTasks.find((mainTask) => mainTask.id === mainTaskId)
+      if (!saved) return { ok: false, errors: { name: 'Tarefa não encontrada.' } }
+      // Only what differs from the saved state goes: after a failure, saving again sends just what is missing.
+      const changes = mainTaskChanges(saved, cleaned)
+      const editedSteps = cleaned.steps.filter((step) => {
+        const savedStep = miniTasks.find((miniTask) => miniTask.id === step.id)
+        return savedStep !== undefined && savedStep.text !== step.text
+      })
+      // The task and each step have their own route. Each part shows as soon as the API saves it.
+      const results = await Promise.allSettled([
+        Object.keys(changes).length === 0
+          ? Promise.resolve()
+          : repository.updateMainTask(mainTaskId, changes).then((updated) =>
+              setMainTasks((list) => list.map((mainTask) => (mainTask.id === mainTaskId ? updated : mainTask))),
+            ),
+        ...editedSteps.map((step) => updateMiniTask(step.id, (miniTask) => ({ ...miniTask, text: step.text }))),
+      ])
+      const failure = results.find((result): result is PromiseRejectedResult => result.status === 'rejected')
+      return failure ? { ok: false, errors: mainTaskErrors(failure.reason) } : { ok: true }
     },
-    [],
+    [mainTasks, miniTasks, updateMiniTask],
   )
 
   const duplicateMainTask = useCallback(
@@ -348,7 +336,8 @@ function mainTaskErrors(error: unknown): MainTaskInputErrors {
   if (!(error instanceof ApiError)) return { name: GENERIC_ERROR }
   const errors: MainTaskInputErrors = {}
   for (const [field, message] of Object.entries(error.errors)) {
-    if (field === 'miniTasks' || field.startsWith('miniTasks[')) errors.steps ??= message
+    // `text` comes from PATCH /mini-tasks/{id} ("Editar tarefa" saves each step on its own).
+    if (field === 'miniTasks' || field.startsWith('miniTasks[') || field === 'text') errors.steps ??= message
     else if (field === 'name' || field === 'description' || field === 'deadlineDays' || field === 'effort') {
       errors[field] = message
     }
