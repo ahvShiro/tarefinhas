@@ -6,3 +6,5 @@ dev-dist/
 .env
 # Photos of done steps, saved by the dev server (dev-server/taskPhotos.ts)
 local-photos/
+# Code review reports from the review-report skill (.claude/skills/review-report)
+.review/

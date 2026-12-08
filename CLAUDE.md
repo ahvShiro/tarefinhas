@@ -200,6 +200,85 @@ Reaproveitada do projeto budgie (`~/IFPR/6-PW/budgie/budgie-backend`): Spring Se
 - Tabelas criadas e atualizadas pelo Hibernate (`spring.jpa.hibernate.ddl-auto=update`), sem Flyway.
 - Rodar: `docker compose up --build` na raiz (perfil `prod`).
 
+## Diretrizes de implementação
+
+Regras para todo código novo ou alterado, adaptadas do repositório `CS-PI-2026-Integrados/front-end` (`AGENTS.md`, `docs/ARCHITECTURE.md` e `.agents/`), sem as regras e skills de commit e de git. **Deve** e **não pode** são obrigatórios; **pode** é permitido quando houver necessidade concreta. Uma exceção precisa de motivo e, se virar convenção, entra nesta seção.
+
+Não adotado da origem: a estrutura por feature (`features/`, `shared/`, `index.js` como API pública), porque este projeto é MVC; e o Zod, porque a validação já fica em funções puras de `models/`, com as mesmas regras e mensagens do backend.
+
+### Princípios
+
+- Dependências numa direção só: View → Controller → Model (regras e repositórios) → sistema externo. Uma etapa só existe quando tem responsabilidade própria: um componente só visual recebe props, sem controller.
+- UI isolada: views e componentes não conhecem HTTP, `localStorage`, formatos da API nem regras de negócio.
+- Repositórios são a fronteira: só `models/repositories/` falam com a API, o `localStorage`, o IndexedDB e o servidor de desenvolvimento (`/__local`, `/__admin`). APIs da plataforma usadas só para a interface (DOM, `AbortController`, navegação, `matchMedia`) não contam como integração.
+- Modelo canônico: a tela só vê os tipos de `models/`, em camelCase e com `undefined` para "sem valor". A conversão do formato da API (`null`, nomes, datas) fica no repositório.
+- Menor escopo de estado: estado local primeiro; context só para estado que várias telas ou ramos usam (tarefas, anexos, sessão, avisos).
+- Nomes em inglês (ver "Convenções de nomes").
+
+### Por camada
+
+**Views (`views/`, `components/`)**
+- Podem: mostrar props e dados do controller; guardar estado visual (diálogo aberto, aba, campo em edição, seleção); avisar ações por callbacks; mostrar carregando, erro e vazio.
+- Não podem: chamar `fetch`, acessar armazenamento, guardar dados, decidir autorização ou regra de negócio que precisa durar, conhecer o formato da API.
+- A tela (`views/`) fica fina: liga controllers a componentes. Quando juntar interface, estado e coordenação de muitos fluxos, separar em partes.
+- Modais, formulários e cartões são componentes. Um arquivo que devolve JSX é componente, nunca hook.
+
+**Controllers (`controllers/`: providers e hooks `use…`)**
+- Podem: chamar repositórios e regras de `models/`; controlar carregando, erro, filtros e seleção; expor dados e ações; derivar estado de tela sem mudar o modelo.
+- Não podem: chamar `fetch` nem acessar armazenamento direto; repetir validação ou conversão da API; devolver JSX.
+- Avisos, navegação e mensagens na tela ficam no controller ou na view, nunca no repositório.
+- O valor de um provider é estável (`useMemo`). Estados que mudam em ritmos muito diferentes ficam em contexts separados, para uma mudança não redesenhar telas que não dependem dela.
+
+**Models (`models/`)**
+- Tipos, regras puras e validação, sem React e sem efeito externo.
+- Repositórios (`models/repositories/`): recebem os dados por argumento (não leem estado React nem variáveis globais que mudam); fazem HTTP só pelo `apiClient.ts`; convertem a resposta para o modelo e conferem dados externos antes de entregá-los; transformam falhas em erros previsíveis (`ApiError`), guardando a causa; mandam só os campos necessários; nunca usam hooks, mostram aviso ou navegam.
+
+### React
+
+- `useEffect` só para sincronizar com um sistema externo ou com a vida da interface, nunca para calcular um valor derivado. Declara todas as dependências; desligar a regra de hooks exige comentário explicando o que continua garantido.
+- Uma operação assíncrona do controller expõe carregando e erro (e vazio, quando faz sentido) e não atualiza o estado depois que o componente sai da tela ou depois de uma execução mais nova: `AbortController` quando a API aceita, senão ignorar o resultado antigo.
+- `useMemo` e `useCallback` só com motivo concreto: cálculo caro, dependência que precisa ser estável ou renderizações a menos que dá para medir.
+- Estado atualizado sem mutar: nunca alterar um objeto compartilhado pela referência.
+- Listas com chave estável do domínio (o `id`), nunca o índice quando itens entram, saem ou mudam de ordem.
+- Hooks começam com `use`; arquivos com JSX em PascalCase; funções e arquivos utilitários em camelCase.
+- Código assíncrono segue a skill `js-ts-async` (abaixo).
+
+### Validação, erros e segurança
+
+- A validação de formulário fica em funções puras de `models/` (`validate…`, tipos `…Errors`), com as mesmas regras e mensagens do backend; a view só mostra o erro de cada campo. A regra existe num lugar só, sem repetir em `onChange`, `onBlur` e envio. Um erro que depende de dois campos vai na chave do campo que o mostra. Normalizar (ex.: `trim`) antes de validar, menos na senha.
+- O front valida para a experiência; autorização e mudanças críticas são sempre conferidas pelo backend.
+- A tela não mostra mensagem técnica, stack trace nem resposta crua da API: mostra a mensagem de `{ errors }` da API ou uma genérica.
+- Sessão vencida (401) tem tratamento central (`setUnauthorizedHandler`), sem repetir em cada tela.
+- Token, senha e dados pessoais não vão para log, mensagem de erro nem armazenamento sem necessidade explícita. Conteúdo externo é tratado como não confiável.
+
+### Componentes de UI (shadcn)
+
+Antes de criar um componente, hook ou utilitário:
+
+1. Procurar um equivalente já instalado em `components/ui/` ou já feito no projeto.
+2. Se existe no shadcn/Radix e não está instalado, instalar pela CLI (`npx shadcn@latest add <nome>`) em vez de escrever à mão (botão, campo, modal, tabela, menu, aviso).
+3. Criar do zero só quando não houver equivalente ou quando houver lógica própria do Tarefinhas (ex.: balões em WebGL, grafo do banco); mesmo assim, a parte visual usa os primitivos do shadcn sempre que der.
+4. Uma variação compõe o componente base; não o reescreve.
+
+### Critérios de aceite de uma mudança
+
+- Cada arquivo está na camada certa; views e controllers não acessam API nem armazenamento.
+- A tela só lida com o modelo canônico; a conversão da API fica no repositório.
+- Carregando, erro e vazio tratados quando se aplica.
+- Operações assíncronas tratam concorrência, cancelamento e erros previsíveis.
+- Sem dependência circular.
+- `npm run build` e `npm run lint` passam (não há testes automatizados nesta fase).
+- Toda exceção a estas regras está explicada e registrada aqui.
+
+### Skills do projeto (`.claude/skills/`)
+
+- `architecture-analysis`: analisar uma decisão de arquitetura ou design em aberto (responsabilidades, contratos, dependências, estado, transações, consequências), com recomendação justificada.
+- `js-ts-async`: escrever ou revisar código assíncrono (Promises, concorrência, cancelamento, erros); `references/react.md` para efeitos, busca de dados e limpeza em React.
+- `review-report`: revisar mudanças com base em evidências e salvar o relatório em `.review/review-<escopo>-<data>.md`. Na origem se chama `code-review`; o nome mudou para não esconder a skill `/code-review` do Claude Code.
+- `caveman`: estilo das respostas no chat, sempre ligado neste projeto (ver "Como responder no chat"). Cópia da skill pessoal do usuário (`~/.claude/skills/caveman`); quem clonar o repositório recebe a mesma. Se a pessoal mudar, copiar de novo para cá.
+
+Nova skill: `.claude/skills/<nome>/SKILL.md`, com frontmatter `name` (igual ao nome da pasta) e `description`. Detalhes que só valem em certos casos vão em `references/`, sem repetir o `SKILL.md`. Nomes em minúsculas, com hífen.
+
 ## Stack
 
 ### Frontend
@@ -314,6 +393,8 @@ Registrar aqui decisões tomadas ao longo do desenvolvimento (data + decisão + 
 - 2026-11-30 — Cor personalizada do balão ("Personalizada", seletor do navegador) ao lado das 16 cores, que continuam. O backend passou a guardar qualquer cor `#rrggbb`, não só as da paleta (mudança de 3 linhas no `TaskService`, aprovada pelo usuário). Motivo: pedido do usuário. O aviso de foto ao concluir passou a contar qualquer anexo, e o "Exportar" do banco passou a levar o "Em foco".
 - 2026-11-30 — Progresso vira uma espiral por mês (ciclo de 4 ou 5 semanas, as que começam no mês), com uma bolha de vidro da homepage por semana e um ponto por dia, painel da semana com fotos e passos, e os meses fechados como "Memórias" (uma bolha por mês). Tudo ajustável no admin, aba "Progresso". Motivo: pedido do usuário, a partir de um pôster de referência; o mês como ciclo porque é natural de lembrar e fecha com frequência, e os dias na linha fazem a espiral ficar cheia mesmo com 4 bolhas.
 - 2026-12-08 — Edição da tarefa e do passo salvas no backend, em rotas separadas (`PATCH /main-tasks/{id}`; `text` no `PATCH /mini-tasks/{id}`), com campo ausente sem mudar nada e `null` só para tirar prazo, dia ou hora. Motivo: editar um passo sem mandar a tarefa inteira (pedido do usuário). O modal "Editar tarefa" faz uma chamada por parte alterada.
+- 2026-12-08 — Diretrizes de implementação para o desenvolvimento por IA (seção "Diretrizes de implementação" e skills em `.claude/skills/`), adaptadas do repositório `CS-PI-2026-Integrados/front-end` às camadas MVC deste projeto, sem as regras e skills de commit e git. Motivo: pedido do usuário, para melhorar a qualidade e a manutenção do código.
+- 2026-12-08 — Skill `caveman` no projeto e sempre ligada nas respostas do chat (não nos arquivos). Motivo: pedido do usuário, respostas mais curtas sem perder fato técnico.
 
 ## Pendências a definir
 
