@@ -82,6 +82,23 @@ function newPasswordError(password: string): string | undefined {
   return undefined
 }
 
+export interface PasswordRuleCheck {
+  id: 'length' | 'uppercase' | 'lowercase' | 'digit' | 'symbol'
+  label: string
+  met: boolean
+}
+
+/** Each part of the strong-password rule and whether the password meets it (same parts as `STRONG_PASSWORD_PATTERN`). */
+export function passwordRuleChecks(password: string): PasswordRuleCheck[] {
+  return [
+    { id: 'length', label: `${MIN_PASSWORD_LENGTH} caracteres ou mais`, met: password.length >= MIN_PASSWORD_LENGTH },
+    { id: 'uppercase', label: 'Letra maiúscula', met: /[A-Z]/.test(password) },
+    { id: 'lowercase', label: 'Letra minúscula', met: /[a-z]/.test(password) },
+    { id: 'digit', label: 'Número', met: /\d/.test(password) },
+    { id: 'symbol', label: 'Símbolo', met: /[^\w\s]/.test(password) },
+  ]
+}
+
 export interface PasswordChangeInput {
   currentPassword: string
   newPassword: string
