@@ -126,3 +126,25 @@ export function validatePasswordChange(
   }
   return Object.keys(errors).length > 0 ? { ok: false, errors } : { ok: true }
 }
+
+/** "Excluir conta": the person types the account's e-mail and the password. The backend checks both again. */
+export interface DeleteAccountInput {
+  email: string
+  password: string
+}
+
+export type DeleteAccountErrors = Partial<Record<keyof DeleteAccountInput, string>>
+
+/** Same rules and messages as `DeleteAccountRequest` and `AuthService.deleteAccount` in the backend. */
+export function validateDeleteAccount(
+  input: DeleteAccountInput,
+  accountEmail: string,
+): { ok: true; cleaned: DeleteAccountInput } | { ok: false; errors: DeleteAccountErrors } {
+  const email = input.email.trim()
+  const errors: DeleteAccountErrors = {}
+  if (email === '') errors.email = 'Escreva seu e-mail para confirmar.'
+  else if (email.toLowerCase() !== accountEmail.toLowerCase()) errors.email = 'Escreva o e-mail desta conta.'
+  if (input.password === '') errors.password = 'Informe sua senha.'
+  if (Object.keys(errors).length > 0) return { ok: false, errors }
+  return { ok: true, cleaned: { email, password: input.password } }
+}

@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import {
+  validateDeleteAccount,
   validatePasswordChange,
   validateSignIn,
   validateSignUp,
+  type DeleteAccountErrors,
+  type DeleteAccountInput,
   type PasswordChangeErrors,
   type PasswordChangeInput,
   type SignInErrors,
@@ -17,7 +20,9 @@ import {
   deleteAccountRequest,
   deleteProfilePhotoRequest,
   fetchCurrentUser,
+  PENDING_DELETION_ERROR_KEY,
   profilePhotoUrl,
+  restoreAccountRequest,
   signInRequest,
   signOutRequest,
   signUpRequest,
@@ -32,6 +37,7 @@ import {
   type DeleteAccountResult,
   type PasswordChangeResult,
   type PhotoResult,
+  type RestoreAccountResult,
   type SignInResult,
   type SignUpResult,
   type UpdateNameResult,
@@ -115,6 +121,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         enter(await signInRequest(validation.cleaned))
         return { ok: true }
       } catch (error) {
+        const pendingDeletion = error instanceof ApiError ? error.errors[PENDING_DELETION_ERROR_KEY] : undefined
+        if (pendingDeletion !== undefined) return { ok: false, errors: {}, pendingDeletion }
         return { ok: false, errors: signInErrors(error) }
       }
     },
@@ -190,16 +198,38 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [])
 
-  const deleteAccount = useCallback(async (): Promise<DeleteAccountResult> => {
-    try {
-      await deleteAccountRequest()
-      setUser(null)
-      setJustSignedOut(true)
-      return { ok: true }
-    } catch (error) {
-      return { ok: false, message: error instanceof Error ? error.message : GENERIC_ERROR }
-    }
-  }, [])
+  const accountEmail = user?.email ?? ''
+  const deleteAccount = useCallback(
+    async (input: DeleteAccountInput): Promise<DeleteAccountResult> => {
+      const validation = validateDeleteAccount(input, accountEmail)
+      if (!validation.ok) return validation
+      try {
+        // The API expired the cookie. What the browser keeps for the account (templates, preferences) stays: the
+        // person may restore the account in the next 7 days.
+        await deleteAccountRequest(validation.cleaned)
+        setUser(null)
+        setJustSignedOut(true)
+        return { ok: true }
+      } catch (error) {
+        return { ok: false, ...deleteAccountErrors(error) }
+      }
+    },
+    [accountEmail],
+  )
+
+  const restoreAccount = useCallback(
+    async (input: SignInInput): Promise<RestoreAccountResult> => {
+      const validation = validateSignIn(input)
+      if (!validation.ok) return { ok: false, message: Object.values(validation.errors)[0] ?? GENERIC_ERROR }
+      try {
+        enter(await restoreAccountRequest(validation.cleaned))
+        return { ok: true }
+      } catch (error) {
+        return { ok: false, message: firstMessage(error) }
+      }
+    },
+    [enter],
+  )
 
   const value = useMemo<AuthContextValue>(
     () => ({
@@ -215,6 +245,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       updateName,
       changePassword,
       deleteAccount,
+      restoreAccount,
     }),
     [
       profile,
@@ -229,6 +260,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       updateName,
       changePassword,
       deleteAccount,
+      restoreAccount,
     ],
   )
 
@@ -252,6 +284,17 @@ function passwordChangeErrors(error: unknown): { errors: PasswordChangeErrors; m
   if (!(error instanceof ApiError)) return { errors: {}, message: GENERIC_ERROR }
   const errors: PasswordChangeErrors = {}
   for (const field of ['currentPassword', 'newPassword', 'newPasswordConfirmation'] as const) {
+    const message = error.errors[field]
+    if (message !== undefined) errors[field] = message
+  }
+  return Object.keys(errors).length > 0 ? { errors } : { errors, message: firstMessage(error) }
+}
+
+/** Errors of the delete-account form: by field when the API says the field; the rest (server off) as a message. */
+function deleteAccountErrors(error: unknown): { errors: DeleteAccountErrors; message?: string } {
+  if (!(error instanceof ApiError)) return { errors: {}, message: GENERIC_ERROR }
+  const errors: DeleteAccountErrors = {}
+  for (const field of ['email', 'password'] as const) {
     const message = error.errors[field]
     if (message !== undefined) errors[field] = message
   }

@@ -5,6 +5,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -37,4 +38,13 @@ public interface MiniTaskRepository extends JpaRepository<MiniTask, UUID> {
     /** Highest step position in the MainTask, or 0 without steps. */
     @Query("select coalesce(max(miniTask.position), 0) from MiniTask miniTask where miniTask.mainTask = :mainTask")
     int findMaxPosition(@Param("mainTask") MainTask mainTask);
+
+    /**
+     * Removes for good every miniTask of the user's MainTasks, deleted ones included (native SQL, no @SQLRestriction).
+     * Only for an account being removed.
+     */
+    @Modifying
+    @Query(value = "delete from mini_tasks where main_task_id in (select id from main_tasks where user_id = :userId)",
+            nativeQuery = true)
+    int purgeAllOfUser(@Param("userId") UUID userId);
 }

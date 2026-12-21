@@ -39,7 +39,8 @@ public class SecurityConfig {
                 .csrf(AbstractHttpConfigurer::disable)
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(authorize -> authorize
-                        .requestMatchers(HttpMethod.POST, "/auth/sign-in", "/auth/sign-up", "/auth/sign-out").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/auth/sign-in", "/auth/sign-up", "/auth/sign-out",
+                                "/auth/restore").permitAll()
                         // Spring's error page, so real errors are not hidden behind a 401.
                         .requestMatchers("/error").permitAll()
                         .anyRequest().authenticated())

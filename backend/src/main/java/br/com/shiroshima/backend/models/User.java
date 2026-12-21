@@ -6,6 +6,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
 
+import org.hibernate.annotations.SQLRestriction;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.userdetails.UserDetails;
 
@@ -20,9 +21,13 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
-/** Account owner. One person per account; every MainTask belongs to one user. */
+/**
+ * Account owner. One person per account; every MainTask belongs to one user. A deleted account (deletedAt) is hidden
+ * from every query for a grace period, when the person can still restore it; then AccountPurgeService removes it.
+ */
 @Entity
 @Table(name = "users")
+@SQLRestriction("deleted_at is null")
 @Getter
 @Setter
 @NoArgsConstructor
@@ -59,10 +64,26 @@ public class User implements UserDetails {
      */
     private Instant photoUpdatedAt;
 
+    /**
+     * When the account was deleted, or null. It stays restorable for a grace period (account.deletion.grace-period);
+     * then the account, its tasks and its photo are removed for good. The native queries of UserRepository see it.
+     */
+    private Instant deletedAt;
+
+    /**
+     * Last time every session was ended (the account was deleted), or null. A token issued before it is refused, so a
+     * restored account does not bring back the tokens of other devices.
+     */
+    private Instant sessionsRevokedAt;
+
     /** True when a token issued at this time still counts. The token time has whole seconds only. */
     public boolean acceptsTokenIssuedAt(Instant issuedAt) {
-        if (passwordChangedAt == null) return true;
-        return issuedAt != null && !issuedAt.isBefore(passwordChangedAt.truncatedTo(ChronoUnit.SECONDS));
+        return issuedNotBefore(issuedAt, passwordChangedAt) && issuedNotBefore(issuedAt, sessionsRevokedAt);
+    }
+
+    private static boolean issuedNotBefore(Instant issuedAt, Instant limit) {
+        if (limit == null) return true;
+        return issuedAt != null && !issuedAt.isBefore(limit.truncatedTo(ChronoUnit.SECONDS));
     }
 
     /** No roles: every signed-in user has the same access. */

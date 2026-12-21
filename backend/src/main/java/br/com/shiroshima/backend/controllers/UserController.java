@@ -17,6 +17,7 @@ import org.springframework.web.multipart.MultipartFile;
 
 import br.com.shiroshima.backend.configs.AuthCookies;
 import br.com.shiroshima.backend.dtos.ChangePasswordRequest;
+import br.com.shiroshima.backend.dtos.DeleteAccountRequest;
 import br.com.shiroshima.backend.dtos.UpdateUserRequest;
 import br.com.shiroshima.backend.dtos.UserResponse;
 import br.com.shiroshima.backend.services.AuthService;
@@ -43,6 +44,18 @@ public class UserController {
     @PutMapping("/me")
     public UserResponse updateCurrentUser(@Valid @RequestBody UpdateUserRequest request) {
         return userService.updateCurrentUser(request);
+    }
+
+    /**
+     * Deletes the account after checking its e-mail and password: 204 with the token cookie expired. The account can
+     * be restored for the grace period (POST /auth/restore); then it is removed for good.
+     */
+    @DeleteMapping("/me")
+    public ResponseEntity<Void> deleteAccount(@Valid @RequestBody DeleteAccountRequest request) {
+        authService.deleteAccount(request);
+        return ResponseEntity.noContent()
+                .header(HttpHeaders.SET_COOKIE, authCookies.clearedCookie().toString())
+                .build();
     }
 
     /** 204 with a new token cookie: this browser stays signed in, other devices are signed out. */

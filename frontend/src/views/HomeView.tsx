@@ -7,6 +7,7 @@ import { SignInForm } from '@/components/SignInForm'
 import { SignUpForm } from '@/components/SignUpForm'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useAuth } from '@/controllers/useAuth'
+import { useToast } from '@/controllers/useToast'
 import type { SignInInput, SignUpInput } from '@/models/auth'
 import type { BubbleTheme } from '@/models/bubbleTheme'
 import { DEFAULT_BUBBLE_THEME } from '@/models/defaultBubbleTheme'
@@ -34,7 +35,8 @@ interface HomeViewProps {
 }
 
 export function HomeView({ bubbleTheme = DEFAULT_BUBBLE_THEME }: HomeViewProps) {
-  const { signIn, signUp } = useAuth()
+  const { signIn, signUp, restoreAccount } = useAuth()
+  const { toast } = useToast()
   const navigate = useNavigate()
   // A screen of the app that asked for sign-in (see RequireAuth) is where the person goes after signing in.
   const asked = (useLocation().state as { from?: string } | null)?.from
@@ -53,6 +55,15 @@ export function HomeView({ bubbleTheme = DEFAULT_BUBBLE_THEME }: HomeViewProps) 
   async function handleSignIn(input: SignInInput) {
     const result = await signIn(input)
     if (result.ok) void navigate(destination)
+    return result
+  }
+
+  async function handleRestore(input: SignInInput) {
+    const result = await restoreAccount(input)
+    if (result.ok) {
+      toast('Conta recuperada.')
+      void navigate(destination)
+    }
     return result
   }
 
@@ -117,7 +128,7 @@ export function HomeView({ bubbleTheme = DEFAULT_BUBBLE_THEME }: HomeViewProps) 
             <TabsContent value="sign-in" className="outline-none">
               <h1 className={HEADING_CLASS}>Que bom te ver de novo</h1>
               <p className={INTRO_CLASS}>Entre para ver seu banco de tarefas e o que está em foco hoje.</p>
-              <SignInForm onSubmit={handleSignIn} />
+              <SignInForm onSubmit={handleSignIn} onRestore={handleRestore} />
             </TabsContent>
 
             <TabsContent value="sign-up" className="outline-none">

@@ -36,6 +36,12 @@ public class AuthController {
         return withCookie(HttpStatus.CREATED, authService.signUp(request));
     }
 
+    /** Takes back a deleted account in its grace period (same body as sign-in) and signs the person in. */
+    @PostMapping("/restore")
+    public ResponseEntity<UserResponse> restore(@Valid @RequestBody SignInRequest request) {
+        return withCookie(HttpStatus.OK, authService.restoreAccount(request));
+    }
+
     /** Expires the token cookie. Open, so a person with an expired token can also leave. */
     @PostMapping("/sign-out")
     public ResponseEntity<Void> signOut() {

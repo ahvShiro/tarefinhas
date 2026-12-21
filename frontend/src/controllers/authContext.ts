@@ -1,14 +1,30 @@
 import { createContext } from 'react'
-import type { PasswordChangeErrors, PasswordChangeInput, SignInErrors, SignInInput, SignUpErrors, SignUpInput } from '@/models/auth'
+import type {
+  DeleteAccountErrors,
+  DeleteAccountInput,
+  PasswordChangeErrors,
+  PasswordChangeInput,
+  SignInErrors,
+  SignInInput,
+  SignUpErrors,
+  SignUpInput,
+} from '@/models/auth'
 import type { Profile } from '@/models/profile'
 
-export type SignInResult = { ok: true } | { ok: false; errors: SignInErrors }
+/**
+ * `pendingDeletion`: the e-mail and password are right, but the account was deleted and can still be restored. The
+ * message says until when; the form offers "Recuperar conta" (`restoreAccount`).
+ */
+export type SignInResult = { ok: true } | { ok: false; errors: SignInErrors; pendingDeletion?: string }
 export type SignUpResult = { ok: true } | { ok: false; errors: SignUpErrors }
 export type UpdateNameResult = { ok: true } | { ok: false; message: string }
 export type PasswordChangeResult =
   | { ok: true }
   | { ok: false; errors: PasswordChangeErrors; message?: string }
-export type DeleteAccountResult = { ok: true } | { ok: false; message: string }
+export type DeleteAccountResult =
+  | { ok: true }
+  | { ok: false; errors: DeleteAccountErrors; message?: string }
+export type RestoreAccountResult = { ok: true } | { ok: false; message: string }
 export type PhotoResult = { ok: true } | { ok: false; message: string }
 
 export interface AuthContextValue {
@@ -32,10 +48,15 @@ export interface AuthContextValue {
   removeProfilePhoto(): Promise<PhotoResult>
   /** Changes the name with the API (`PUT /users/me`). */
   updateName(name: string): Promise<UpdateNameResult>
-  /** Changes the password with the API. Not available until the backend has the route. */
+  /** Changes the password with the API (`PUT /users/me/password`). Other devices are signed out. */
   changePassword(input: PasswordChangeInput): Promise<PasswordChangeResult>
-  /** Deletes the account with the API and signs out. Not available until the backend has the route. */
-  deleteAccount(): Promise<DeleteAccountResult>
+  /**
+   * Deletes the account with the API (`DELETE /users/me`, with the e-mail and password) and signs out. The account
+   * can be restored for 7 days by signing in. What the browser keeps for the account stays, for a restore.
+   */
+  deleteAccount(input: DeleteAccountInput): Promise<DeleteAccountResult>
+  /** Takes back a deleted account in its 7 days (`POST /auth/restore`) and signs in. */
+  restoreAccount(input: SignInInput): Promise<RestoreAccountResult>
 }
 
 export const AuthContext = createContext<AuthContextValue | null>(null)

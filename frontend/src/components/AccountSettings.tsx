@@ -15,7 +15,13 @@ import { Label } from '@/components/ui/label'
 import { useAuth } from '@/controllers/useAuth'
 import { useToast } from '@/controllers/useToast'
 import { cn } from '@/lib/utils'
-import { passwordRuleChecks, type PasswordChangeErrors, type PasswordChangeInput } from '@/models/auth'
+import {
+  passwordRuleChecks,
+  type DeleteAccountErrors,
+  type DeleteAccountInput,
+  type PasswordChangeErrors,
+  type PasswordChangeInput,
+} from '@/models/auth'
 
 type PasswordFieldName = keyof PasswordChangeInput
 
@@ -171,73 +177,120 @@ export function PasswordForm() {
   )
 }
 
-/** "Excluir conta": the person types their e-mail to confirm. The backend has no route for it yet. */
+const DELETE_FIELD_ORDER: (keyof DeleteAccountInput)[] = ['email', 'password']
+
+const EMPTY_DELETE_INPUT: DeleteAccountInput = { email: '', password: '' }
+
+/**
+ * "Excluir conta": the person types the account's e-mail and the password. The account is kept for 7 days, when
+ * signing in offers to restore it; then the backend removes it with the tasks, the steps and the photo.
+ */
 export function DeleteAccountSection() {
   const { profile, deleteAccount } = useAuth()
+  const { toast } = useToast()
   const [open, setOpen] = useState(false)
-  const [typed, setTyped] = useState('')
-  const [message, setMessage] = useState<string | null>(null)
+  const [values, setValues] = useState<DeleteAccountInput>(EMPTY_DELETE_INPUT)
+  const [errors, setErrors] = useState<DeleteAccountErrors>({})
+  const [formError, setFormError] = useState<string | null>(null)
   const [deleting, setDeleting] = useState(false)
-  const email = profile?.email ?? ''
-  const matches = typed.trim().toLowerCase() === email.toLowerCase() && email !== ''
 
-  async function handleDelete() {
+  function change(field: keyof DeleteAccountInput, value: string) {
+    setValues((current) => ({ ...current, [field]: value }))
+    setErrors((current) => (current[field] ? { ...current, [field]: undefined } : current))
+    setFormError(null)
+  }
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const form = event.currentTarget
     setDeleting(true)
-    const result = await deleteAccount()
+    const result = await deleteAccount(values)
     setDeleting(false)
-    if (!result.ok) setMessage(result.message)
+    if (result.ok) {
+      // The person is out now: the profile screen goes away and the homepage opens; the notice stays above it.
+      toast('Conta excluída. Para recuperá-la, entre com seu e-mail e senha nos próximos 7 dias.')
+      return
+    }
+    flushSync(() => {
+      setErrors(result.errors)
+      setFormError(result.message ?? null)
+    })
+    const firstInvalid = DELETE_FIELD_ORDER.find((field) => result.errors[field])
+    const field = firstInvalid && form.elements.namedItem(firstInvalid)
+    if (field instanceof HTMLInputElement) field.focus()
   }
 
   return (
     <section className="flex w-full flex-col gap-3 rounded-lg border bg-card p-4">
       <h3 className="font-heading font-medium">Excluir conta</h3>
-      <p className="text-sm text-muted-foreground">Apaga a conta e todas as tarefas. Não dá para desfazer.</p>
+      <p className="text-sm text-muted-foreground">
+        Apaga a conta, as tarefas, os passos e a foto. Por 7 dias ainda dá para recuperar.
+      </p>
       <Button
         variant="outline"
         className="self-start border-destructive/40 text-destructive hover:bg-destructive/10 hover:text-destructive"
         onClick={() => {
           setOpen(true)
-          setTyped('')
-          setMessage(null)
+          setValues(EMPTY_DELETE_INPUT)
+          setErrors({})
+          setFormError(null)
         }}
       >
         Excluir conta…
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="sm:max-w-sm">
-          <DialogHeader>
-            <DialogTitle>Excluir a conta?</DialogTitle>
-            <DialogDescription>
-              A conta, as tarefas e os passos serão apagados e não dá para desfazer. Para confirmar, escreva seu e-mail.
-            </DialogDescription>
-          </DialogHeader>
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="delete-account-email">E-mail</Label>
-            <Input
-              id="delete-account-email"
-              type="email"
-              autoComplete="off"
-              placeholder={email}
-              value={typed}
-              onChange={(event) => {
-                setTyped(event.target.value)
-                setMessage(null)
-              }}
-            />
-          </div>
-          {message && (
-            <p role="alert" className="text-xs text-destructive">
-              {message}
-            </p>
-          )}
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setOpen(false)}>
-              Cancelar
-            </Button>
-            <Button variant="destructive" disabled={!matches || deleting} onClick={() => void handleDelete()}>
-              Excluir conta
-            </Button>
-          </DialogFooter>
+          <form noValidate onSubmit={(event) => void handleSubmit(event)} className="flex flex-col gap-4">
+            <DialogHeader>
+              <DialogTitle>Excluir a conta?</DialogTitle>
+              <DialogDescription>
+                A conta fica guardada por 7 dias. Nesse prazo, entre com seu e-mail e senha para recuperá-la. Depois, a
+                conta, as tarefas, os passos e a foto são apagados de vez. Para confirmar, escreva seu e-mail e sua
+                senha.
+              </DialogDescription>
+            </DialogHeader>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="delete-account-email">E-mail</Label>
+              <Input
+                id="delete-account-email"
+                name="email"
+                type="email"
+                autoComplete="off"
+                placeholder={profile?.email}
+                value={values.email}
+                onChange={(event) => change('email', event.target.value)}
+                aria-invalid={Boolean(errors.email)}
+                aria-describedby="delete-account-email-error"
+              />
+              <FieldError id="delete-account-email-error" message={errors.email} />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="delete-account-password">Senha</Label>
+              <PasswordInput
+                id="delete-account-password"
+                name="password"
+                autoComplete="current-password"
+                value={values.password}
+                onChange={(event) => change('password', event.target.value)}
+                aria-invalid={Boolean(errors.password)}
+                aria-describedby="delete-account-password-error"
+              />
+              <FieldError id="delete-account-password-error" message={errors.password} />
+            </div>
+            {formError && (
+              <p role="alert" className="text-xs text-destructive">
+                {formError}
+              </p>
+            )}
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setOpen(false)}>
+                Cancelar
+              </Button>
+              <Button type="submit" variant="destructive" disabled={deleting}>
+                {deleting ? 'Excluindo…' : 'Excluir conta'}
+              </Button>
+            </DialogFooter>
+          </form>
         </DialogContent>
       </Dialog>
     </section>

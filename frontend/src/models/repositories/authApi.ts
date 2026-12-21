@@ -1,4 +1,4 @@
-import type { PasswordChangeInput, SignInInput, SignUpInput } from '../auth'
+import type { DeleteAccountInput, PasswordChangeInput, SignInInput, SignUpInput } from '../auth'
 import { apiUrl, request } from './apiClient'
 
 /** What the API says about the person. `GET /users/me`. */
@@ -71,13 +71,6 @@ export function profilePhotoUrl(photoUpdatedAt: string): string {
   return apiUrl(`/users/me/photo?v=${encodeURIComponent(photoUpdatedAt)}`)
 }
 
-/** The backend cannot do this yet (no route). The screen says so instead of pretending. */
-export class AccountActionNotSupportedError extends Error {
-  constructor() {
-    super('Ainda não disponível: o servidor não tem essa função.')
-  }
-}
-
 /**
  * `PUT /users/me/password`. The backend answers with a new token cookie, so this browser stays signed in, and every
  * older token stops working (other devices are signed out). A wrong current password is a 400 on `currentPassword`.
@@ -86,7 +79,19 @@ export function changePasswordRequest(input: PasswordChangeInput): Promise<void>
   return request<void>('/users/me/password', { method: 'PUT', body: input })
 }
 
-// No route yet. When the backend adds one (for example DELETE /users/me), call it here; the screen stays the same.
-export async function deleteAccountRequest(): Promise<void> {
-  throw new AccountActionNotSupportedError()
+/**
+ * `DELETE /users/me` with the e-mail and password. The backend marks the account as deleted, ends every session and
+ * expires the cookie. The account can be restored for 7 days (`restoreAccountRequest`); then it is removed for good.
+ * A wrong e-mail or password is a 400 on its field.
+ */
+export function deleteAccountRequest(input: DeleteAccountInput): Promise<void> {
+  return request<void>('/users/me', { method: 'DELETE', body: input })
+}
+
+/** Key of the 409 that sign-in answers for the right password of a deleted account that can still be restored. */
+export const PENDING_DELETION_ERROR_KEY = 'accountDeletion'
+
+/** `POST /auth/restore`. Takes back a deleted account in its 7 days and signs in (same body and answer as sign-in). */
+export async function restoreAccountRequest(input: SignInInput): Promise<ApiUser> {
+  return toUser(await request<RawUser>('/auth/restore', { method: 'POST', body: input, public: true }))
 }
