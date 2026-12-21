@@ -14,7 +14,7 @@ import {
   parseFocusDays,
 } from '@/models/focus'
 import { getDeadline, type MainTask } from '@/models/mainTask'
-import { DEFAULT_DAY_START_HOUR } from '@/models/repositories/preferenceStore'
+import { DEFAULT_DAY_START_HOUR } from '@/models/preferences'
 import { hourSlotOf, type MiniTask } from '@/models/miniTask'
 import { dayDropId, slotDropId } from '@/views/dropTargets'
 import { DraggableMiniTask } from './DraggableMiniTask'

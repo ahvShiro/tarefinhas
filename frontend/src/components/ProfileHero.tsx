@@ -48,11 +48,15 @@ export function ProfileHero() {
 /** The palette button on the cover: the colors of the tasks, or "Padrão" (the app's own color). */
 function CoverColorPicker() {
   const { preferences, update } = usePreferences()
+  const { toast } = useToast()
   const [open, setOpen] = useState(false)
 
   function choose(color: string | null) {
-    update({ coverColor: color })
     setOpen(false)
+    // Saved in the account. The cover changes at once; a refusal puts the old color back and says why.
+    void update({ coverColor: color }).then((result) => {
+      if (!result.ok) toast(result.message, 'error')
+    })
   }
 
   return (

@@ -1,4 +1,5 @@
 import type { DeleteAccountInput, PasswordChangeInput, SignInInput, SignUpInput } from '../auth'
+import { parsePreferences, type Preferences, type PreferencesChange } from '../preferences'
 import { apiUrl, request } from './apiClient'
 
 /** What the API says about the person. `GET /users/me`. */
@@ -8,6 +9,8 @@ export interface ApiUser {
   email: string
   /** When the profile photo last changed (ISO date); undefined when there is none (the default cat). */
   photoUpdatedAt?: string
+  /** The person's preferences, kept in the account. */
+  preferences: Preferences
 }
 
 /** The person as the API sends it: `photoUpdatedAt` is null when there is no photo. */
@@ -16,11 +19,14 @@ interface RawUser {
   name: string
   email: string
   photoUpdatedAt?: string | null
+  preferences?: unknown
 }
 
 function toUser(raw: RawUser): ApiUser {
   const { id, name, email, photoUpdatedAt } = raw
-  return photoUpdatedAt ? { id, name, email, photoUpdatedAt } : { id, name, email }
+  // Checked like any outside data: a value out of the limits gets the default.
+  const preferences = parsePreferences(raw.preferences)
+  return photoUpdatedAt ? { id, name, email, photoUpdatedAt, preferences } : { id, name, email, preferences }
 }
 
 /** `POST /auth/sign-in`. The backend sets the token cookie and answers with the person. */
@@ -56,6 +62,14 @@ export async function uploadProfilePhotoRequest(image: Blob, fileName = 'foto'):
   const body = new FormData()
   body.append('photo', image, fileName)
   return toUser(await request<RawUser>('/users/me/photo', { method: 'PUT', body }))
+}
+
+/**
+ * `PATCH /users/me/preferences`. Only the fields in `change` go (a missing one keeps its value; null removes the daily
+ * goal or the cover color). Answers with every preference as the account has them now.
+ */
+export async function updatePreferencesRequest(change: PreferencesChange): Promise<Preferences> {
+  return parsePreferences(await request<unknown>('/users/me/preferences', { method: 'PATCH', body: change }))
 }
 
 /** `DELETE /users/me/photo`. Back to the default cat. */

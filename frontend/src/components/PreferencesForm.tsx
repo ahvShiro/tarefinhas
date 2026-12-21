@@ -5,7 +5,7 @@ import { usePreferences } from '@/controllers/usePreferences'
 import { useTheme } from '@/controllers/useTheme'
 import type { ThemeChoice } from '@/models/theme'
 import { MAX_FOCUS_DAYS, MIN_FOCUS_DAYS } from '@/models/focus'
-import { MAX_DAILY_GOAL, MAX_DAY_START_HOUR, MIN_DAILY_GOAL, type Preferences } from '@/models/repositories/preferenceStore'
+import { MAX_DAILY_GOAL, MAX_DAY_START_HOUR, MIN_DAILY_GOAL, type PreferencesChange } from '@/models/preferences'
 
 const SELECT_CLASS =
   'h-8 rounded-lg border border-input bg-background px-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50'
@@ -15,16 +15,18 @@ function range(from: number, to: number): number[] {
 }
 
 /**
- * "Preferências" (P2): how the app behaves for this person. Each change is saved at once, for the account, in this
- * browser.
+ * "Preferências" (P2): how the app behaves for this person. Each change shows at once and is saved in the account
+ * (the theme stays in this browser).
  */
 export function PreferencesForm({ className }: { className?: string }) {
   const { preferences, update } = usePreferences()
   const { theme, setTheme } = useTheme()
   const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null)
 
-  function change(next: Partial<Preferences>) {
-    setStatus(update(next) ? { ok: true, text: 'Salvo.' } : { ok: false, text: 'O navegador não deixou guardar.' })
+  async function change(next: PreferencesChange) {
+    setStatus({ ok: true, text: 'Salvando…' })
+    const result = await update(next)
+    setStatus(result.ok ? { ok: true, text: 'Salvo.' } : { ok: false, text: result.message })
   }
 
   return (
@@ -48,7 +50,7 @@ export function PreferencesForm({ className }: { className?: string }) {
             <option value="system">Igual ao sistema</option>
           </select>
         </div>
-        <p className="text-xs text-muted-foreground">Vale para este navegador. Também muda pelo sol e lua no topo das telas. A página de entrada continua clara.</p>
+        <p className="text-xs text-muted-foreground">Vale para este navegador. A página de entrada continua clara.</p>
       </div>
 
       <div className="flex flex-col gap-1">
@@ -57,7 +59,7 @@ export function PreferencesForm({ className }: { className?: string }) {
           <select
             id="pref-focus-days"
             value={preferences.focusDays}
-            onChange={(event) => change({ focusDays: Number(event.target.value) })}
+            onChange={(event) => void change({ focusDays: Number(event.target.value) })}
             className={SELECT_CLASS}
           >
             {range(MIN_FOCUS_DAYS, MAX_FOCUS_DAYS).map((days) => (
@@ -76,7 +78,7 @@ export function PreferencesForm({ className }: { className?: string }) {
           <select
             id="pref-day-start"
             value={preferences.dayStartHour}
-            onChange={(event) => change({ dayStartHour: Number(event.target.value) })}
+            onChange={(event) => void change({ dayStartHour: Number(event.target.value) })}
             className={SELECT_CLASS}
           >
             {range(0, MAX_DAY_START_HOUR).map((hour) => (
@@ -99,7 +101,7 @@ export function PreferencesForm({ className }: { className?: string }) {
             value={preferences.dailyGoal ?? 0}
             onChange={(event) => {
               const value = Number(event.target.value)
-              change({ dailyGoal: value === 0 ? null : value })
+              void change({ dailyGoal: value === 0 ? null : value })
             }}
             className={SELECT_CLASS}
           >
@@ -118,7 +120,7 @@ export function PreferencesForm({ className }: { className?: string }) {
         <Checkbox
           className="mt-0.5"
           checked={!preferences.photoPromptOff}
-          onCheckedChange={(checked) => change({ photoPromptOff: checked !== true })}
+          onCheckedChange={(checked) => void change({ photoPromptOff: checked !== true })}
         />
         <span>
           Sugerir foto ao concluir

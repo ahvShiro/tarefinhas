@@ -5,23 +5,31 @@ import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { usePreferences } from '@/controllers/usePreferences'
+import { useToast } from '@/controllers/useToast'
 import { cn } from '@/lib/utils'
 import { EFFORT_LABELS, EFFORTS, type Effort, type MainTask } from '@/models/mainTask'
-import { MAX_DAILY_GOAL, MIN_DAILY_GOAL } from '@/models/repositories/preferenceStore'
+import { MAX_DAILY_GOAL, MIN_DAILY_GOAL } from '@/models/preferences'
 import { EMPTY_DECK_FILTER, hasDeckFilter, type DeckFilter } from '@/models/suggestion'
 import { searchWords, matchesAll } from '@/models/text'
 
 /**
  * "Meta do dia": how many tasks the person wants for today, with − and +, and how many are in today's plan.
- * Saved for the account in this browser; the same goal every day.
+ * Saved in the account; the same goal every day. The number changes at once; a refusal puts it back and says why.
  */
 export function DailyGoal({ picked }: { picked: number }) {
   const { preferences, update } = usePreferences()
+  const { toast } = useToast()
   const goal = preferences.dailyGoal
+
+  function setGoal(dailyGoal: number | null) {
+    void update({ dailyGoal }).then((result) => {
+      if (!result.ok) toast(result.message, 'error')
+    })
+  }
 
   if (goal === null) {
     return (
-      <Button variant="ghost" size="sm" onClick={() => update({ dailyGoal: 3 })}>
+      <Button variant="ghost" size="sm" onClick={() => setGoal(3)}>
         <TargetIcon />
         Definir meta do dia
       </Button>
@@ -37,7 +45,7 @@ export function DailyGoal({ picked }: { picked: number }) {
         <Button
           variant="ghost"
           size="icon-xs"
-          onClick={() => update({ dailyGoal: Math.max(MIN_DAILY_GOAL, goal - 1) })}
+          onClick={() => setGoal(Math.max(MIN_DAILY_GOAL, goal - 1))}
           disabled={goal <= MIN_DAILY_GOAL}
           aria-label="Diminuir a meta"
         >
@@ -49,7 +57,7 @@ export function DailyGoal({ picked }: { picked: number }) {
         <Button
           variant="ghost"
           size="icon-xs"
-          onClick={() => update({ dailyGoal: Math.min(MAX_DAILY_GOAL, goal + 1) })}
+          onClick={() => setGoal(Math.min(MAX_DAILY_GOAL, goal + 1))}
           disabled={goal >= MAX_DAILY_GOAL}
           aria-label="Aumentar a meta"
         >
@@ -75,7 +83,7 @@ export function DailyGoal({ picked }: { picked: number }) {
       <Button
         variant="ghost"
         size="icon-xs"
-        onClick={() => update({ dailyGoal: null })}
+        onClick={() => setGoal(null)}
         aria-label="Tirar a meta do dia"
         title="Tirar a meta"
       >

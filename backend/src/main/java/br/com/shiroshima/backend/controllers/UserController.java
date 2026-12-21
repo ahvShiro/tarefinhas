@@ -8,6 +8,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -18,6 +19,8 @@ import org.springframework.web.multipart.MultipartFile;
 import br.com.shiroshima.backend.configs.AuthCookies;
 import br.com.shiroshima.backend.dtos.ChangePasswordRequest;
 import br.com.shiroshima.backend.dtos.DeleteAccountRequest;
+import br.com.shiroshima.backend.dtos.PreferencesResponse;
+import br.com.shiroshima.backend.dtos.UpdatePreferencesRequest;
 import br.com.shiroshima.backend.dtos.UpdateUserRequest;
 import br.com.shiroshima.backend.dtos.UserResponse;
 import br.com.shiroshima.backend.services.AuthService;
@@ -44,6 +47,12 @@ public class UserController {
     @PutMapping("/me")
     public UserResponse updateCurrentUser(@Valid @RequestBody UpdateUserRequest request) {
         return userService.updateCurrentUser(request);
+    }
+
+    /** Changes the preferences in the body; a missing field keeps its value. Answers with all the preferences. */
+    @PatchMapping("/me/preferences")
+    public PreferencesResponse updatePreferences(@Valid @RequestBody UpdatePreferencesRequest request) {
+        return userService.updatePreferences(request);
     }
 
     /**

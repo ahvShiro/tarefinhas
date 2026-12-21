@@ -1,8 +1,9 @@
-import { PALETTE } from '../colors'
-import { DEFAULT_FOCUS_DAYS, MAX_FOCUS_DAYS, MIN_FOCUS_DAYS } from '../focus'
-import { createAccountStore } from './accountStore'
+import { PALETTE } from './colors'
+import { DEFAULT_FOCUS_DAYS, MAX_FOCUS_DAYS, MIN_FOCUS_DAYS } from './focus'
 
-/** Small choices of each person, kept in this browser until the API has preferences. */
+// The small choices of each person, kept in the account (`preferences` in `GET /users/me`, changed by
+// `PATCH /users/me/preferences`). Same limits as the backend (`User` and `UpdatePreferencesRequest`): keep both in step.
+
 export interface Preferences {
   /** True after "Não perguntar de novo" on the photo suggestion (the profile can turn it back on). */
   photoPromptOff: boolean
@@ -16,12 +17,15 @@ export interface Preferences {
   coverColor: string | null
 }
 
+/** Some preferences to change. A missing field keeps its value; null in `dailyGoal` or `coverColor` removes it. */
+export type PreferencesChange = Partial<Preferences>
+
 export const MIN_DAILY_GOAL = 1
 export const MAX_DAILY_GOAL = 20
 export const DEFAULT_DAY_START_HOUR = 6
 export const MAX_DAY_START_HOUR = 12
 
-const DEFAULTS: Preferences = {
+export const DEFAULT_PREFERENCES: Preferences = {
   photoPromptOff: false,
   dailyGoal: null,
   focusDays: DEFAULT_FOCUS_DAYS,
@@ -33,16 +37,23 @@ function wholeIn(value: unknown, min: number, max: number): value is number {
   return typeof value === 'number' && Number.isInteger(value) && value >= min && value <= max
 }
 
-function parsePreferences(data: unknown): Preferences {
-  if (typeof data !== 'object' || data === null) return DEFAULTS
+/** Preferences from outside data (the API, or what an older version kept in the browser). Bad values get the default. */
+export function parsePreferences(data: unknown): Preferences {
+  if (typeof data !== 'object' || data === null) return DEFAULT_PREFERENCES
   const { photoPromptOff, dailyGoal, focusDays, dayStartHour, coverColor } = data as Record<string, unknown>
+  const color = typeof coverColor === 'string' ? coverColor.toLowerCase() : null
   return {
     photoPromptOff: photoPromptOff === true,
     dailyGoal: wholeIn(dailyGoal, MIN_DAILY_GOAL, MAX_DAILY_GOAL) ? dailyGoal : null,
     focusDays: wholeIn(focusDays, MIN_FOCUS_DAYS, MAX_FOCUS_DAYS) ? focusDays : DEFAULT_FOCUS_DAYS,
     dayStartHour: wholeIn(dayStartHour, 0, MAX_DAY_START_HOUR) ? dayStartHour : DEFAULT_DAY_START_HOUR,
-    coverColor: typeof coverColor === 'string' && (PALETTE as readonly string[]).includes(coverColor) ? coverColor : null,
+    coverColor: color !== null && (PALETTE as readonly string[]).includes(color) ? color : null,
   }
 }
 
-export const preferenceStore = createAccountStore<Preferences>('tarefinhas.preferences.', parsePreferences, DEFAULTS)
+/** True when nothing was chosen yet: every preference has its default. */
+export function isDefaultPreferences(preferences: Preferences): boolean {
+  return (Object.keys(DEFAULT_PREFERENCES) as (keyof Preferences)[]).every(
+    (key) => preferences[key] === DEFAULT_PREFERENCES[key],
+  )
+}

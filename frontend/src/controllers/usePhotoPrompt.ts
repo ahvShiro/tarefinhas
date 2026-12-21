@@ -1,8 +1,8 @@
-import { useCallback, useState, useSyncExternalStore } from 'react'
+import { useCallback, useState } from 'react'
 import type { MiniTask } from '@/models/miniTask'
-import { preferenceStore } from '@/models/repositories/preferenceStore'
-import { useAuth } from './useAuth'
 import { useAttachments } from './useAttachments'
+import { usePreferences } from './usePreferences'
+import { useToast } from './useToast'
 
 /**
  * Suggests a photo when a step without any record is checked as done. Call `beforeToggle` with the step as it was
@@ -10,9 +10,9 @@ import { useAttachments } from './useAttachments'
  * or a file counts as much as a photo), attachments work here and the person did not choose "Não perguntar de novo".
  */
 export function usePhotoPrompt() {
-  const { accountId } = useAuth()
   const { available, attachmentsOf } = useAttachments()
-  const preferences = useSyncExternalStore(preferenceStore.subscribe, () => preferenceStore.get(accountId))
+  const { preferences, update } = usePreferences()
+  const { toast } = useToast()
   const [promptId, setPromptId] = useState<string | null>(null)
 
   const beforeToggle = useCallback(
@@ -26,10 +26,13 @@ export function usePhotoPrompt() {
 
   const close = useCallback(() => setPromptId(null), [])
 
+  // "Não perguntar de novo": saved in the account. The dialog closes at once; a refusal only shows a notice.
   const turnOff = useCallback(() => {
-    if (accountId !== null) preferenceStore.set(accountId, { ...preferenceStore.get(accountId), photoPromptOff: true })
     setPromptId(null)
-  }, [accountId])
+    void update({ photoPromptOff: true }).then((result) => {
+      if (!result.ok) toast(result.message, 'error')
+    })
+  }, [update, toast])
 
   return { promptId, beforeToggle, close, turnOff }
 }

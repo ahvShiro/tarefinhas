@@ -9,6 +9,7 @@ import type {
   SignUpErrors,
   SignUpInput,
 } from '@/models/auth'
+import type { Preferences, PreferencesChange } from '@/models/preferences'
 import type { Profile } from '@/models/profile'
 
 /**
@@ -26,10 +27,18 @@ export type DeleteAccountResult =
   | { ok: false; errors: DeleteAccountErrors; message?: string }
 export type RestoreAccountResult = { ok: true } | { ok: false; message: string }
 export type PhotoResult = { ok: true } | { ok: false; message: string }
+export type PreferencesResult = { ok: true } | { ok: false; message: string }
 
 export interface AuthContextValue {
   /** Who is in the app. Null before sign-in and after sign-out. */
   profile: Profile | null
+  /** The preferences of the account that is in; the defaults when nobody is. */
+  preferences: Preferences
+  /**
+   * Changes some preferences (`PATCH /users/me/preferences`). The screen shows the change at once; if the API refuses,
+   * it goes back to what the account has and the result says why.
+   */
+  updatePreferences(change: PreferencesChange): Promise<PreferencesResult>
   /** Id of the account that is in (from the API), or null. Keys what the browser keeps per account. */
   accountId: string | null
   /** True while the app checks, at the start, whether the saved token still works. Do not decide on `profile` yet. */

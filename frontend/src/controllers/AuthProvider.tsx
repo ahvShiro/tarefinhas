@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   validateDeleteAccount,
   validatePasswordChange,
@@ -13,6 +13,12 @@ import {
   type SignUpErrors,
   type SignUpInput,
 } from '@/models/auth'
+import {
+  DEFAULT_PREFERENCES,
+  isDefaultPreferences,
+  type Preferences,
+  type PreferencesChange,
+} from '@/models/preferences'
 import { profilePhotoFileError } from '@/models/profile'
 import { ApiError, FORM_ERROR_KEY, setUnauthorizedHandler } from '@/models/repositories/apiClient'
 import {
@@ -27,16 +33,24 @@ import {
   signOutRequest,
   signUpRequest,
   updateCurrentUser,
+  updatePreferencesRequest,
   uploadProfilePhotoRequest,
   type ApiUser,
 } from '@/models/repositories/authApi'
-import { clearLegacyPhoto, clearLegacyStorage, loadLegacyPhoto } from '@/models/repositories/sessionStorage'
+import {
+  clearLegacyPhoto,
+  clearLegacyPreferences,
+  clearLegacyStorage,
+  loadLegacyPhoto,
+  loadLegacyPreferences,
+} from '@/models/repositories/sessionStorage'
 import {
   AuthContext,
   type AuthContextValue,
   type DeleteAccountResult,
   type PasswordChangeResult,
   type PhotoResult,
+  type PreferencesResult,
   type RestoreAccountResult,
   type SignInResult,
   type SignUpResult,
@@ -50,6 +64,8 @@ const GENERIC_ERROR = 'Não foi possível concluir. Tente de novo.'
 // (`/users/me/photo`); the screens get its address.
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<ApiUser | null>(null)
+  // The preferences the account has, as the API last said (see updatePreferences).
+  const savedPreferences = useRef<Preferences>(DEFAULT_PREFERENCES)
   // The cookie is out of reach of scripts: only the API knows whether someone is in. Wait for it before deciding.
   const [restoring, setRestoring] = useState(true)
   const [justSignedOut, setJustSignedOut] = useState(false)
@@ -60,8 +76,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUnauthorizedHandler(() => setUser(null))
     let cancelled = false
     fetchCurrentUser()
+      .then(withLegacyPreferences)
       .then((current) => {
-        if (!cancelled) setUser(current)
+        if (cancelled) return
+        savedPreferences.current = current.preferences
+        setUser(current)
       })
       .catch(() => {
         // 401: nobody is in. No answer: the person enters again when the API is back.
@@ -77,9 +96,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const userId = user?.id
   const photoUpdatedAt = user?.photoUpdatedAt
+  const userName = user?.name
+  const userEmail = user?.email
+  // Built from its own fields, so a preference change does not make a new profile for the screens that show it.
   const profile = useMemo(
-    () => (user ? { name: user.name, email: user.email, photo: photoUpdatedAt && profilePhotoUrl(photoUpdatedAt) } : null),
-    [user, photoUpdatedAt],
+    () =>
+      userName !== undefined && userEmail !== undefined
+        ? { name: userName, email: userEmail, photo: photoUpdatedAt && profilePhotoUrl(photoUpdatedAt) }
+        : null,
+    [userName, userEmail, photoUpdatedAt],
   )
 
   // A photo that an older version kept in this browser goes to the API once, unless the account already has one
@@ -98,7 +123,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     uploadProfilePhotoRequest(legacy)
       .then((updated) => {
         clearLegacyPhoto(userId)
-        if (!cancelled) setUser(updated)
+        if (!cancelled) setUser((current) => keepPreferences(current, updated))
       })
       .catch(() => {
         // Kept in the browser for the next try.
@@ -109,6 +134,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [userId, hasApiPhoto])
 
   const enter = useCallback((current: ApiUser) => {
+    savedPreferences.current = current.preferences
     setUser(current)
     setJustSignedOut(false)
   }, [])
@@ -118,7 +144,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const validation = validateSignIn(input)
       if (!validation.ok) return validation
       try {
-        enter(await signInRequest(validation.cleaned))
+        enter(await withLegacyPreferences(await signInRequest(validation.cleaned)))
         return { ok: true }
       } catch (error) {
         const pendingDeletion = error instanceof ApiError ? error.errors[PENDING_DELETION_ERROR_KEY] : undefined
@@ -134,7 +160,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const validation = validateSignUp(input)
       if (!validation.ok) return validation
       try {
-        enter(await signUpRequest(validation.cleaned))
+        enter(await withLegacyPreferences(await signUpRequest(validation.cleaned)))
         return { ok: true }
       } catch (error) {
         return { ok: false, errors: signUpErrors(error) }
@@ -158,7 +184,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const refused = profilePhotoFileError(file)
     if (refused) return { ok: false, message: refused }
     try {
-      setUser(await uploadProfilePhotoRequest(file, file.name))
+      const updated = await uploadProfilePhotoRequest(file, file.name)
+      setUser((current) => keepPreferences(current, updated))
       return { ok: true }
     } catch (error) {
       return { ok: false, message: firstMessage(error) }
@@ -168,7 +195,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const removeProfilePhoto = useCallback(async (): Promise<PhotoResult> => {
     try {
       await deleteProfilePhotoRequest()
-      setUser((current) => current && { id: current.id, name: current.name, email: current.email })
+      setUser(
+        (current) =>
+          current && { id: current.id, name: current.name, email: current.email, preferences: current.preferences },
+      )
       return { ok: true }
     } catch (error) {
       return { ok: false, message: firstMessage(error) }
@@ -179,7 +209,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const cleaned = name.trim()
     if (cleaned === '') return { ok: false, message: 'Informe seu nome.' }
     try {
-      setUser(await updateCurrentUser(cleaned))
+      const updated = await updateCurrentUser(cleaned)
+      setUser((current) => keepPreferences(current, updated))
       return { ok: true }
     } catch (error) {
       // A 401 already signed the person out (setUnauthorizedHandler).
@@ -198,7 +229,39 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [])
 
-  const accountEmail = user?.email ?? ''
+  // Each change shows at once and its PATCH goes after the ones before it, so the account ends with the last choice
+  // even after quick clicks on the daily goal's + and −. Only the answer to the newest change updates the screen; a
+  // failure of the newest one puts back what the account has (the last answer that arrived).
+  const preferencesQueue = useRef<Promise<unknown>>(Promise.resolve())
+  const newestPreferencesChange = useRef(0)
+
+  const updatePreferences = useCallback(
+    (change: PreferencesChange): Promise<PreferencesResult> => {
+      const changeNumber = ++newestPreferencesChange.current
+      setUser((current) => current && { ...current, preferences: { ...current.preferences, ...change } })
+      const send = () => updatePreferencesRequest(change)
+      const sent = preferencesQueue.current.then(send, send)
+      preferencesQueue.current = sent
+      return sent.then(
+        (saved): PreferencesResult => {
+          savedPreferences.current = saved
+          if (changeNumber === newestPreferencesChange.current) {
+            setUser((current) => current && { ...current, preferences: saved })
+          }
+          return { ok: true }
+        },
+        (error: unknown): PreferencesResult => {
+          if (changeNumber === newestPreferencesChange.current) {
+            setUser((current) => current && { ...current, preferences: savedPreferences.current })
+          }
+          return { ok: false, message: firstMessage(error) }
+        },
+      )
+    },
+    [],
+  )
+
+  const accountEmail = userEmail ?? ''
   const deleteAccount = useCallback(
     async (input: DeleteAccountInput): Promise<DeleteAccountResult> => {
       const validation = validateDeleteAccount(input, accountEmail)
@@ -222,7 +285,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const validation = validateSignIn(input)
       if (!validation.ok) return { ok: false, message: Object.values(validation.errors)[0] ?? GENERIC_ERROR }
       try {
-        enter(await restoreAccountRequest(validation.cleaned))
+        enter(await withLegacyPreferences(await restoreAccountRequest(validation.cleaned)))
         return { ok: true }
       } catch (error) {
         return { ok: false, message: firstMessage(error) }
@@ -231,9 +294,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [enter],
   )
 
+  const preferences = user?.preferences ?? DEFAULT_PREFERENCES
+
   const value = useMemo<AuthContextValue>(
     () => ({
       profile,
+      preferences,
+      updatePreferences,
       accountId: userId ?? null,
       restoring,
       justSignedOut,
@@ -249,6 +316,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }),
     [
       profile,
+      preferences,
+      updatePreferences,
       userId,
       restoring,
       justSignedOut,
@@ -265,6 +334,35 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
+}
+
+/**
+ * The person from an answer about the name or the photo, with the preferences the screen has: those change only
+ * through `updatePreferences`, and an answer that left before a preference change would bring the old ones back.
+ */
+function keepPreferences(current: ApiUser | null, updated: ApiUser): ApiUser {
+  return current && current.id === updated.id ? { ...updated, preferences: current.preferences } : updated
+}
+
+/**
+ * Preferences an older version kept in this browser go to the account once, if the account has only the defaults
+ * (nothing chosen yet); otherwise the account's win. Either way they leave the browser. A failure keeps them there for
+ * the next sign-in and lets the person in with what the account has.
+ */
+async function withLegacyPreferences(user: ApiUser): Promise<ApiUser> {
+  const legacy = loadLegacyPreferences(user.id)
+  if (legacy === undefined) return user
+  if (!isDefaultPreferences(user.preferences) || isDefaultPreferences(legacy)) {
+    clearLegacyPreferences(user.id)
+    return user
+  }
+  try {
+    const preferences = await updatePreferencesRequest(legacy)
+    clearLegacyPreferences(user.id)
+    return { ...user, preferences }
+  } catch {
+    return user
+  }
 }
 
 function firstMessage(error: unknown): string {
