@@ -3,6 +3,7 @@ import {
   validatePasswordChange,
   validateSignIn,
   validateSignUp,
+  type PasswordChangeErrors,
   type PasswordChangeInput,
   type SignInErrors,
   type SignInInput,
@@ -142,10 +143,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const validation = validatePasswordChange(input)
     if (!validation.ok) return validation
     try {
-      await changePasswordRequest()
+      await changePasswordRequest(input)
       return { ok: true }
     } catch (error) {
-      return { ok: false, errors: {}, message: error instanceof Error ? error.message : GENERIC_ERROR }
+      return { ok: false, ...passwordChangeErrors(error) }
     }
   }, [])
 
@@ -202,6 +203,17 @@ function signInErrors(error: unknown): SignInErrors {
   const { email, password, [FORM_ERROR_KEY]: form } = error.errors
   const errors: SignInErrors = { email, password: password ?? form }
   return email === undefined && errors.password === undefined ? { password: firstMessage(error) } : errors
+}
+
+/** Errors of the password form: by field when the API says the field; the rest (server off) as a message. */
+function passwordChangeErrors(error: unknown): { errors: PasswordChangeErrors; message?: string } {
+  if (!(error instanceof ApiError)) return { errors: {}, message: GENERIC_ERROR }
+  const errors: PasswordChangeErrors = {}
+  for (const field of ['currentPassword', 'newPassword', 'newPasswordConfirmation'] as const) {
+    const message = error.errors[field]
+    if (message !== undefined) errors[field] = message
+  }
+  return Object.keys(errors).length > 0 ? { errors } : { errors, message: firstMessage(error) }
 }
 
 /** Errors of the sign-up form. What belongs to no field (the server is off) goes under the e-mail. */

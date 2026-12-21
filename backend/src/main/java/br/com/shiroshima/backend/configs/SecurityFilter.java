@@ -29,8 +29,10 @@ public class SecurityFilter extends OncePerRequestFilter {
             throws ServletException, IOException {
         String token = authCookies.readToken(request);
         if (token != null) {
+            // A token issued before the last password change does not count: the request goes on signed out (401).
             tokenService.validateToken(token)
-                    .flatMap(userRepository::findByEmail)
+                    .flatMap(claims -> userRepository.findByEmail(claims.email())
+                            .filter(user -> user.acceptsTokenIssuedAt(claims.issuedAt())))
                     .ifPresent(user -> SecurityContextHolder.getContext().setAuthentication(
                             new UsernamePasswordAuthenticationToken(user, null, user.getAuthorities())));
         }

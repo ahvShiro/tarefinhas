@@ -9,6 +9,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import br.com.shiroshima.backend.dtos.ChangePasswordRequest;
 import br.com.shiroshima.backend.dtos.SignInRequest;
 import br.com.shiroshima.backend.dtos.SignUpRequest;
 import br.com.shiroshima.backend.dtos.UserResponse;
@@ -26,6 +27,7 @@ public class AuthService {
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final TokenService tokenService;
+    private final UserService userService;
 
     /** The person who came in and the token for the cookie. The token never goes in a response body. */
     public record SignedIn(UserResponse user, String token) {
@@ -58,6 +60,30 @@ public class AuthService {
         userRepository.save(user);
 
         return signedIn(user);
+    }
+
+    /**
+     * Changes the signed-in person's password and returns a new token for this browser's cookie. Saving the change
+     * time makes every older token invalid (User.acceptsTokenIssuedAt), so other devices are signed out.
+     * A wrong current password is a 400 on its field, not a 401: the app treats a 401 as an expired session.
+     */
+    @Transactional
+    public String changePassword(ChangePasswordRequest request) {
+        User user = userService.fetchAuthenticatedUser();
+        if (!passwordEncoder.matches(request.currentPassword(), user.getPassword())) {
+            throw new BusinessException("currentPassword", "Senha atual incorreta.");
+        }
+        if (!request.newPassword().equals(request.newPasswordConfirmation())) {
+            throw new BusinessException("newPasswordConfirmation",
+                    "As senhas não são iguais. Digite a mesma senha nos 2 campos.");
+        }
+        if (passwordEncoder.matches(request.newPassword(), user.getPassword())) {
+            throw new BusinessException("newPassword", "A nova senha precisa ser diferente da atual.");
+        }
+        user.setPassword(passwordEncoder.encode(request.newPassword()));
+        user.setPasswordChangedAt(Instant.now());
+        // The user comes from the security context, outside this transaction: save merges the change.
+        return tokenService.generateToken(userRepository.save(user));
     }
 
     private SignedIn signedIn(User user) {

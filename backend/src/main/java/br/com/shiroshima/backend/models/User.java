@@ -1,6 +1,7 @@
 package br.com.shiroshima.backend.models;
 
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
@@ -45,6 +46,18 @@ public class User implements UserDetails {
 
     @Column(nullable = false)
     private Instant createdAt;
+
+    /**
+     * Last password change, or null if it never changed. A token issued before it is refused (SecurityFilter), so
+     * changing the password signs the account out of every other device.
+     */
+    private Instant passwordChangedAt;
+
+    /** True when a token issued at this time still counts. The token time has whole seconds only. */
+    public boolean acceptsTokenIssuedAt(Instant issuedAt) {
+        if (passwordChangedAt == null) return true;
+        return issuedAt != null && !issuedAt.isBefore(passwordChangedAt.truncatedTo(ChronoUnit.SECONDS));
+    }
 
     /** No roles: every signed-in user has the same access. */
     @Override

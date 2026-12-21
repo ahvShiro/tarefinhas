@@ -1,4 +1,4 @@
-import type { SignInInput, SignUpInput } from '../auth'
+import type { PasswordChangeInput, SignInInput, SignUpInput } from '../auth'
 import { request } from './apiClient'
 
 /** What the API says about the person. `GET /users/me`. */
@@ -40,12 +40,15 @@ export class AccountActionNotSupportedError extends Error {
   }
 }
 
-// No route yet. When the backend adds them (for example PUT /users/me/password with the current and the new
-// password, and DELETE /users/me), call them here; the screens stay the same.
-export async function changePasswordRequest(): Promise<void> {
-  throw new AccountActionNotSupportedError()
+/**
+ * `PUT /users/me/password`. The backend answers with a new token cookie, so this browser stays signed in, and every
+ * older token stops working (other devices are signed out). A wrong current password is a 400 on `currentPassword`.
+ */
+export function changePasswordRequest(input: PasswordChangeInput): Promise<void> {
+  return request<void>('/users/me/password', { method: 'PUT', body: input })
 }
 
+// No route yet. When the backend adds one (for example DELETE /users/me), call it here; the screen stays the same.
 export async function deleteAccountRequest(): Promise<void> {
   throw new AccountActionNotSupportedError()
 }

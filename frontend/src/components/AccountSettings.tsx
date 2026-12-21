@@ -22,7 +22,7 @@ function FieldError({ id, message }: { id: string; message?: string }) {
   )
 }
 
-/** "Senha": current, new and confirmation, with the sign-up rules. The backend has no route for it yet. */
+/** "Senha": current, new and confirmation, with the sign-up rules. Saving signs the account out of other devices. */
 export function PasswordForm() {
   const { changePassword } = useAuth()
   const [currentPassword, setCurrentPassword] = useState('')
