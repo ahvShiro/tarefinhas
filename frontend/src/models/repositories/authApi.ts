@@ -1,21 +1,36 @@
 import type { PasswordChangeInput, SignInInput, SignUpInput } from '../auth'
-import { request } from './apiClient'
+import { apiUrl, request } from './apiClient'
 
 /** What the API says about the person. `GET /users/me`. */
 export interface ApiUser {
   id: string
   name: string
   email: string
+  /** When the profile photo last changed (ISO date); undefined when there is none (the default cat). */
+  photoUpdatedAt?: string
+}
+
+/** The person as the API sends it: `photoUpdatedAt` is null when there is no photo. */
+interface RawUser {
+  id: string
+  name: string
+  email: string
+  photoUpdatedAt?: string | null
+}
+
+function toUser(raw: RawUser): ApiUser {
+  const { id, name, email, photoUpdatedAt } = raw
+  return photoUpdatedAt ? { id, name, email, photoUpdatedAt } : { id, name, email }
 }
 
 /** `POST /auth/sign-in`. The backend sets the token cookie and answers with the person. */
-export function signInRequest(input: SignInInput): Promise<ApiUser> {
-  return request<ApiUser>('/auth/sign-in', { method: 'POST', body: input, public: true })
+export async function signInRequest(input: SignInInput): Promise<ApiUser> {
+  return toUser(await request<RawUser>('/auth/sign-in', { method: 'POST', body: input, public: true }))
 }
 
 /** `POST /auth/sign-up`. The person is signed in at once: the backend sets the token cookie. */
-export function signUpRequest(input: SignUpInput): Promise<ApiUser> {
-  return request<ApiUser>('/auth/sign-up', { method: 'POST', body: input, public: true })
+export async function signUpRequest(input: SignUpInput): Promise<ApiUser> {
+  return toUser(await request<RawUser>('/auth/sign-up', { method: 'POST', body: input, public: true }))
 }
 
 /** `POST /auth/sign-out`. The backend expires the token cookie. */
@@ -24,13 +39,36 @@ export function signOutRequest(): Promise<void> {
 }
 
 /** `GET /users/me`. 401 when nobody is signed in in this browser. */
-export function fetchCurrentUser(): Promise<ApiUser> {
-  return request<ApiUser>('/users/me', { public: true })
+export async function fetchCurrentUser(): Promise<ApiUser> {
+  return toUser(await request<RawUser>('/users/me', { public: true }))
 }
 
 /** `PUT /users/me`. Only the name can change. */
-export function updateCurrentUser(name: string): Promise<ApiUser> {
-  return request<ApiUser>('/users/me', { method: 'PUT', body: { name } })
+export async function updateCurrentUser(name: string): Promise<ApiUser> {
+  return toUser(await request<RawUser>('/users/me', { method: 'PUT', body: { name } }))
+}
+
+/**
+ * `PUT /users/me/photo`. Sends the image as it is: the backend checks it, cuts the centered square, scales it and
+ * saves it as JPEG. Answers with the person and the new `photoUpdatedAt`. A refused image is a 400 on `photo`.
+ */
+export async function uploadProfilePhotoRequest(image: Blob, fileName = 'foto'): Promise<ApiUser> {
+  const body = new FormData()
+  body.append('photo', image, fileName)
+  return toUser(await request<RawUser>('/users/me/photo', { method: 'PUT', body }))
+}
+
+/** `DELETE /users/me/photo`. Back to the default cat. */
+export function deleteProfilePhotoRequest(): Promise<void> {
+  return request<void>('/users/me/photo', { method: 'DELETE' })
+}
+
+/**
+ * Address of the profile photo (`GET /users/me/photo`), for an `<img>`. The version makes a new photo a new address,
+ * so the browser keeps each one in cache (the backend sends it as immutable). The token cookie goes with it.
+ */
+export function profilePhotoUrl(photoUpdatedAt: string): string {
+  return apiUrl(`/users/me/photo?v=${encodeURIComponent(photoUpdatedAt)}`)
 }
 
 /** The backend cannot do this yet (no route). The screen says so instead of pretending. */

@@ -8,8 +8,8 @@ import { usePreferences } from '@/controllers/usePreferences'
 import { useToast } from '@/controllers/useToast'
 import { cn } from '@/lib/utils'
 import { PALETTE } from '@/models/colors'
-import { DEFAULT_PHOTO_URL } from '@/models/profile'
-import { PhotoError, photoFromFile } from './profilePhoto'
+import { ACCEPTED_PHOTO_TYPES } from '@/models/profile'
+import { ProfilePhotoImage } from './ProfilePhotoImage'
 
 const MENU_ITEM =
   'flex cursor-default items-center gap-2 rounded-md px-2 py-1.5 text-sm outline-none select-none data-highlighted:bg-accent data-highlighted:text-accent-foreground [&_svg]:size-4'
@@ -104,22 +104,28 @@ function CoverColorPicker() {
 
 /** The photo, large, over the cover. The camera opens "Trocar foto…" and, with a photo of the person, "Usar o gatinho". */
 function ProfilePhoto() {
-  const { profile, setProfilePhoto } = useAuth()
+  const { profile, uploadProfilePhoto, removeProfilePhoto } = useAuth()
+  const { toast } = useToast()
   const fileInput = useRef<HTMLInputElement>(null)
   const [message, setMessage] = useState<string | null>(null)
+  // What is being sent to the API, shown under the photo; null when idle.
+  const [busy, setBusy] = useState<string | null>(null)
   if (!profile) return null
 
-  async function handleFile(event: ChangeEvent<HTMLInputElement>) {
+  async function run(label: string, action: () => Promise<{ ok: true } | { ok: false; message: string }>, done: string) {
+    setMessage(null)
+    setBusy(label)
+    const result = await action()
+    setBusy(null)
+    if (result.ok) toast(done)
+    else setMessage(result.message)
+  }
+
+  function handleFile(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0]
     // Clear the field, so choosing the same file again still fires the event.
     event.target.value = ''
-    if (!file) return
-    try {
-      const photo = await photoFromFile(file)
-      setMessage(setProfilePhoto(photo) ? null : 'Não foi possível salvar a foto neste navegador.')
-    } catch (error) {
-      setMessage(error instanceof PhotoError ? error.message : 'Não foi possível usar essa imagem.')
-    }
+    if (file) void run('Enviando a foto…', () => uploadProfilePhoto(file), 'Foto trocada.')
   }
 
   return (
@@ -128,26 +134,32 @@ function ProfilePhoto() {
         <button
           type="button"
           onClick={() => fileInput.current?.click()}
-          className="block rounded-full outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+          disabled={busy !== null}
+          aria-busy={busy !== null}
+          className="block rounded-full outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-wait"
           title="Trocar foto"
         >
-          <img
-            src={profile.photo ?? DEFAULT_PHOTO_URL}
+          <ProfilePhotoImage
+            photo={profile.photo}
             alt={`Foto de ${profile.name}. Trocar foto`}
-            className="size-32 rounded-full bg-card object-cover ring-4 ring-card lg:size-40"
+            className={cn(
+              'size-32 rounded-full bg-card object-cover ring-4 ring-card transition-opacity lg:size-40',
+              busy !== null && 'opacity-60',
+            )}
           />
         </button>
         <input
           ref={fileInput}
           type="file"
-          accept="image/*"
+          accept={ACCEPTED_PHOTO_TYPES.join(',')}
           className="sr-only"
           tabIndex={-1}
           aria-label="Escolher uma foto"
-          onChange={(event) => void handleFile(event)}
+          onChange={handleFile}
         />
         <DropdownMenu.Root>
           <DropdownMenu.Trigger
+            disabled={busy !== null}
             aria-label="Opções da foto"
             title="Opções da foto"
             className="absolute right-1 bottom-1 grid size-10 place-content-center rounded-full border-2 border-card bg-primary text-primary-foreground shadow outline-none hover:opacity-90 focus-visible:ring-3 focus-visible:ring-ring/50 [&_svg]:size-4"
@@ -167,10 +179,7 @@ function ProfilePhoto() {
               {profile.photo && (
                 <DropdownMenu.Item
                   className={MENU_ITEM}
-                  onSelect={() => {
-                    setMessage(null)
-                    setProfilePhoto(undefined)
-                  }}
+                  onSelect={() => void run('Voltando ao gatinho…', removeProfilePhoto, 'Foto tirada. Voltou o gatinho.')}
                 >
                   <CatIcon />
                   Usar o gatinho
@@ -180,6 +189,11 @@ function ProfilePhoto() {
           </DropdownMenu.Portal>
         </DropdownMenu.Root>
       </div>
+      {busy && (
+        <p role="status" className="text-xs text-muted-foreground">
+          {busy}
+        </p>
+      )}
       {message && (
         <p role="alert" className="text-xs text-destructive">
           {message}

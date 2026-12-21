@@ -11,7 +11,7 @@ import { ProgressSection } from '@/components/progress/ProgressSection'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { useAuth } from '@/controllers/useAuth'
 import { cn } from '@/lib/utils'
-import { DEFAULT_PHOTO_URL } from '@/models/profile'
+import { ProfilePhotoImage } from '@/components/ProfilePhotoImage'
 import { PROGRESS_LINK, ROUTES } from './routes'
 
 const CARD = 'flex w-full flex-col gap-3 rounded-lg border bg-card p-4'
@@ -79,8 +79,8 @@ export function ProfileView() {
       <div className="grid flex-1 grid-cols-[minmax(0,1fr)] content-start gap-4 lg:grid-cols-[15rem_minmax(0,1fr)] lg:gap-8">
         <aside className="flex min-w-0 flex-col gap-4 lg:sticky lg:top-3 lg:self-start">
           <div className="flex min-w-0 items-center gap-3">
-            <img
-              src={profile.photo ?? DEFAULT_PHOTO_URL}
+            <ProfilePhotoImage
+              photo={profile.photo}
               alt=""
               className="size-10 shrink-0 rounded-full object-cover ring-1 ring-foreground/15"
             />

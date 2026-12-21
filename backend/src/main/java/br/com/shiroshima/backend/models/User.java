@@ -53,6 +53,12 @@ public class User implements UserDetails {
      */
     private Instant passwordChangedAt;
 
+    /**
+     * When the profile photo last changed, or null when there is none (the default cat). The photo itself is in the
+     * photo storage (R2), not in the database; this time versions its address, so browsers cache it until it changes.
+     */
+    private Instant photoUpdatedAt;
+
     /** True when a token issued at this time still counts. The token time has whole seconds only. */
     public boolean acceptsTokenIssuedAt(Instant issuedAt) {
         if (passwordChangedAt == null) return true;

@@ -19,25 +19,34 @@ export function clearLegacyStorage(): void {
   }
 }
 
-// The API has no photo yet, so the photo of each person is kept in this browser, apart for each account id.
+// Older versions kept the profile photo in this browser (an image data URL per account id). It now lives in the API:
+// the AuthProvider sends an old photo once and removes it from here.
 
-/** The chosen photo (image data URL) of an account, or undefined for the default cat. */
-export function loadPhoto(userId: string): string | undefined {
+/** The photo an older version kept in this browser for the account, as an image, or undefined. */
+export function loadLegacyPhoto(userId: string): Blob | undefined {
+  let dataUrl: string | null
   try {
-    const photo = window.localStorage.getItem(PHOTO_KEY_PREFIX + userId)
-    return photo !== null && photo.startsWith('data:image/') ? photo : undefined
+    dataUrl = window.localStorage.getItem(PHOTO_KEY_PREFIX + userId)
+  } catch {
+    return undefined
+  }
+  const match = dataUrl === null ? null : /^data:(image\/[a-z+.-]+);base64,(.+)$/.exec(dataUrl)
+  if (!match) return undefined
+  try {
+    const binary = window.atob(match[2])
+    const bytes = new Uint8Array(binary.length)
+    for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index)
+    return new Blob([bytes], { type: match[1] })
   } catch {
     return undefined
   }
 }
 
-/** Saves the photo of an account, or removes it with undefined. Returns false when the browser refused. */
-export function savePhoto(userId: string, photo: string | undefined): boolean {
+/** Removes the old browser copy of the photo of the account. */
+export function clearLegacyPhoto(userId: string): void {
   try {
-    if (photo === undefined) window.localStorage.removeItem(PHOTO_KEY_PREFIX + userId)
-    else window.localStorage.setItem(PHOTO_KEY_PREFIX + userId, photo)
-    return true
+    window.localStorage.removeItem(PHOTO_KEY_PREFIX + userId)
   } catch {
-    return false
+    // Blocked storage: there is nothing to remove either.
   }
 }

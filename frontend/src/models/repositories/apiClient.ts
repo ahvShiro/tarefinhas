@@ -2,6 +2,11 @@
 // runs on this computer (`docker compose up`, port 8080).
 const API_URL = ((import.meta.env.VITE_API_URL as string | undefined) ?? 'http://localhost:8080').replace(/\/+$/, '')
 
+/** Full address of an API path, for what the browser loads by itself (an `<img>`), not through `request`. */
+export function apiUrl(path: string): string {
+  return `${API_URL}${path}`
+}
+
 /** Key of an error that belongs to no field (wrong password, expired session). The same key the backend uses. */
 export const FORM_ERROR_KEY = 'form'
 
@@ -44,13 +49,15 @@ export async function request<T>(
   options: { method?: string; body?: unknown; public?: boolean } = {},
 ): Promise<T> {
   const { method = 'GET', body } = options
+  // A file goes as multipart/form-data: the browser writes that Content-Type, with the boundary between the parts.
+  const isForm = body instanceof FormData
   let response: Response
   try {
     response = await fetch(`${API_URL}${path}`, {
       method,
       credentials: 'include',
-      headers: body === undefined ? {} : { 'Content-Type': 'application/json' },
-      body: body === undefined ? undefined : JSON.stringify(body),
+      headers: body === undefined || isForm ? {} : { 'Content-Type': 'application/json' },
+      body: body === undefined ? undefined : isForm ? body : JSON.stringify(body),
     })
   } catch {
     // No answer at all: the backend is off, or there is no network.

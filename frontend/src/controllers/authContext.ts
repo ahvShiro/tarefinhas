@@ -9,6 +9,7 @@ export type PasswordChangeResult =
   | { ok: true }
   | { ok: false; errors: PasswordChangeErrors; message?: string }
 export type DeleteAccountResult = { ok: true } | { ok: false; message: string }
+export type PhotoResult = { ok: true } | { ok: false; message: string }
 
 export interface AuthContextValue {
   /** Who is in the app. Null before sign-in and after sign-out. */
@@ -25,8 +26,10 @@ export interface AuthContextValue {
   signUp(input: SignUpInput): Promise<SignUpResult>
   /** Asks the API to remove the token cookie (`POST /auth/sign-out`), then signs out of the screen. */
   signOut(): Promise<void>
-  /** Sets the photo (image data URL), or goes back to the default cat with undefined. Returns false if it was not saved. */
-  setProfilePhoto(photo: string | undefined): boolean
+  /** Sends a new photo to the API (`PUT /users/me/photo`), which checks, cuts and scales it. */
+  uploadProfilePhoto(file: File): Promise<PhotoResult>
+  /** Goes back to the default cat (`DELETE /users/me/photo`). */
+  removeProfilePhoto(): Promise<PhotoResult>
   /** Changes the name with the API (`PUT /users/me`). */
   updateName(name: string): Promise<UpdateNameResult>
   /** Changes the password with the API. Not available until the backend has the route. */

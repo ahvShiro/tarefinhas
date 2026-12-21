@@ -10,23 +10,28 @@ import {
   type SignUpErrors,
   type SignUpInput,
 } from '@/models/auth'
+import { profilePhotoFileError } from '@/models/profile'
 import { ApiError, FORM_ERROR_KEY, setUnauthorizedHandler } from '@/models/repositories/apiClient'
 import {
   changePasswordRequest,
   deleteAccountRequest,
+  deleteProfilePhotoRequest,
   fetchCurrentUser,
+  profilePhotoUrl,
   signInRequest,
   signOutRequest,
   signUpRequest,
   updateCurrentUser,
+  uploadProfilePhotoRequest,
   type ApiUser,
 } from '@/models/repositories/authApi'
-import { clearLegacyStorage, loadPhoto, savePhoto } from '@/models/repositories/sessionStorage'
+import { clearLegacyPhoto, clearLegacyStorage, loadLegacyPhoto } from '@/models/repositories/sessionStorage'
 import {
   AuthContext,
   type AuthContextValue,
   type DeleteAccountResult,
   type PasswordChangeResult,
+  type PhotoResult,
   type SignInResult,
   type SignUpResult,
   type UpdateNameResult,
@@ -35,15 +40,13 @@ import {
 const GENERIC_ERROR = 'Não foi possível concluir. Tente de novo.'
 
 // Accounts live in the backend (`/auth/sign-in`, `/auth/sign-up`, `/users/me`). The backend keeps the token in an
-// HttpOnly cookie, so page scripts never see it and a reload keeps the person in. The photo is not in the API yet: it
-// is kept in this browser.
+// HttpOnly cookie, so page scripts never see it and a reload keeps the person in. The profile photo is in the API too
+// (`/users/me/photo`); the screens get its address.
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<ApiUser | null>(null)
   // The cookie is out of reach of scripts: only the API knows whether someone is in. Wait for it before deciding.
   const [restoring, setRestoring] = useState(true)
   const [justSignedOut, setJustSignedOut] = useState(false)
-  // Photos chosen in this session. An account that is not here yet reads its photo from the browser storage.
-  const [chosenPhotos, setChosenPhotos] = useState<Record<string, string | undefined>>({})
 
   useEffect(() => {
     clearLegacyStorage()
@@ -67,11 +70,37 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const userId = user?.id
-  const photo = useMemo(() => {
-    if (userId === undefined) return undefined
-    return userId in chosenPhotos ? chosenPhotos[userId] : loadPhoto(userId)
-  }, [userId, chosenPhotos])
-  const profile = useMemo(() => (user ? { name: user.name, email: user.email, photo } : null), [user, photo])
+  const photoUpdatedAt = user?.photoUpdatedAt
+  const profile = useMemo(
+    () => (user ? { name: user.name, email: user.email, photo: photoUpdatedAt && profilePhotoUrl(photoUpdatedAt) } : null),
+    [user, photoUpdatedAt],
+  )
+
+  // A photo that an older version kept in this browser goes to the API once, unless the account already has one
+  // there; then the browser copy is removed. A failure keeps it, and the next opening tries again. Sending it twice
+  // (React's development double run) only saves the same photo twice.
+  const hasApiPhoto = photoUpdatedAt !== undefined
+  useEffect(() => {
+    if (userId === undefined) return
+    const legacy = loadLegacyPhoto(userId)
+    if (!legacy) return
+    if (hasApiPhoto) {
+      clearLegacyPhoto(userId)
+      return
+    }
+    let cancelled = false
+    uploadProfilePhotoRequest(legacy)
+      .then((updated) => {
+        clearLegacyPhoto(userId)
+        if (!cancelled) setUser(updated)
+      })
+      .catch(() => {
+        // Kept in the browser for the next try.
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [userId, hasApiPhoto])
 
   const enter = useCallback((current: ApiUser) => {
     setUser(current)
@@ -117,15 +146,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setJustSignedOut(true)
   }, [])
 
-  const setProfilePhoto = useCallback(
-    (next: string | undefined) => {
-      if (userId === undefined) return false
-      const saved = savePhoto(userId, next)
-      setChosenPhotos((current) => ({ ...current, [userId]: next }))
-      return saved
-    },
-    [userId],
-  )
+  const uploadProfilePhoto = useCallback(async (file: File): Promise<PhotoResult> => {
+    const refused = profilePhotoFileError(file)
+    if (refused) return { ok: false, message: refused }
+    try {
+      setUser(await uploadProfilePhotoRequest(file, file.name))
+      return { ok: true }
+    } catch (error) {
+      return { ok: false, message: firstMessage(error) }
+    }
+  }, [])
+
+  const removeProfilePhoto = useCallback(async (): Promise<PhotoResult> => {
+    try {
+      await deleteProfilePhotoRequest()
+      setUser((current) => current && { id: current.id, name: current.name, email: current.email })
+      return { ok: true }
+    } catch (error) {
+      return { ok: false, message: firstMessage(error) }
+    }
+  }, [])
 
   const updateName = useCallback(async (name: string): Promise<UpdateNameResult> => {
     const cleaned = name.trim()
@@ -170,7 +210,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       signIn,
       signUp,
       signOut,
-      setProfilePhoto,
+      uploadProfilePhoto,
+      removeProfilePhoto,
       updateName,
       changePassword,
       deleteAccount,
@@ -183,7 +224,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       signIn,
       signUp,
       signOut,
-      setProfilePhoto,
+      uploadProfilePhoto,
+      removeProfilePhoto,
       updateName,
       changePassword,
       deleteAccount,

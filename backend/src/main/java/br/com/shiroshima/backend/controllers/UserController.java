@@ -1,18 +1,26 @@
 package br.com.shiroshima.backend.controllers;
 
+import java.time.Duration;
+
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 
 import br.com.shiroshima.backend.configs.AuthCookies;
 import br.com.shiroshima.backend.dtos.ChangePasswordRequest;
 import br.com.shiroshima.backend.dtos.UpdateUserRequest;
 import br.com.shiroshima.backend.dtos.UserResponse;
 import br.com.shiroshima.backend.services.AuthService;
+import br.com.shiroshima.backend.services.ProfilePhotoService;
 import br.com.shiroshima.backend.services.UserService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -24,6 +32,7 @@ public class UserController {
 
     private final UserService userService;
     private final AuthService authService;
+    private final ProfilePhotoService profilePhotoService;
     private final AuthCookies authCookies;
 
     @GetMapping("/me")
@@ -43,5 +52,29 @@ public class UserController {
         return ResponseEntity.noContent()
                 .header(HttpHeaders.SET_COOKIE, authCookies.tokenCookie(token).toString())
                 .build();
+    }
+
+    /** multipart/form-data with the image in "photo" (JPEG, PNG or WebP, up to 10 MB). Answers with the user. */
+    @PutMapping(path = "/me/photo", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public UserResponse uploadPhoto(@RequestPart("photo") MultipartFile photo) {
+        return profilePhotoService.upload(photo);
+    }
+
+    /**
+     * The photo as JPEG. The frontend asks for it as /users/me/photo?v=<photoUpdatedAt>: a new photo has a new
+     * address, so the browser may keep this one for a year. "private": only this browser, never a shared cache.
+     */
+    @GetMapping("/me/photo")
+    public ResponseEntity<byte[]> getPhoto() {
+        return ResponseEntity.ok()
+                .contentType(MediaType.IMAGE_JPEG)
+                .cacheControl(CacheControl.maxAge(Duration.ofDays(365)).cachePrivate().immutable())
+                .body(profilePhotoService.load());
+    }
+
+    @DeleteMapping("/me/photo")
+    public ResponseEntity<Void> deletePhoto() {
+        profilePhotoService.delete();
+        return ResponseEntity.noContent().build();
     }
 }
