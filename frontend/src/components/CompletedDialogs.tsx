@@ -40,14 +40,23 @@ export function CompletedTaskDialog({ mainTask, steps, onOpenStep, onClose }: Co
 function TaskBody({ mainTask, steps, onOpenStep }: { mainTask: MainTask; steps: MiniTask[]; onOpenStep: (id: string) => void }) {
   const { save } = useTaskTemplates()
   const { photosOf } = useAttachments()
-  const [saved, setSaved] = useState<string | null>(null)
+  const [saved, setSaved] = useState<{ text: string; error: boolean } | null>(null)
+  const [saving, setSaving] = useState(false)
   const ordered = [...steps].sort((a, b) => a.position - b.position)
   const doneCount = ordered.filter((step) => step.done).length
   const deadline = getDeadline(mainTask)
 
-  function saveTemplate() {
-    const stored = save(templateFromMainTask(mainTask, steps, crypto.randomUUID(), new Date().toISOString()))
-    setSaved(stored ? 'Modelo salvo. Use em “Nova tarefa”.' : 'O navegador não deixou guardar o modelo.')
+  async function saveTemplate() {
+    setSaving(true)
+    setSaved(null)
+    try {
+      const result = await save(templateFromMainTask(mainTask, steps))
+      setSaved(
+        result.ok ? { text: 'Modelo salvo. Use em “Nova tarefa”.', error: false } : { text: result.message, error: true },
+      )
+    } finally {
+      setSaving(false)
+    }
   }
 
   return (
@@ -102,15 +111,15 @@ function TaskBody({ mainTask, steps, onOpenStep }: { mainTask: MainTask; steps: 
 
       <DialogFooter className="items-center sm:justify-between">
         {saved ? (
-          <span role="status" className="text-xs text-muted-foreground">
-            {saved}
+          <span role="status" className={saved.error ? 'text-xs text-destructive' : 'text-xs text-muted-foreground'}>
+            {saved.text}
           </span>
         ) : (
           <span />
         )}
-        <Button variant="outline" onClick={saveTemplate}>
+        <Button variant="outline" onClick={() => void saveTemplate()} disabled={saving}>
           <BookmarkPlusIcon />
-          Salvar como modelo
+          {saving ? 'Salvando modelo…' : 'Salvar como modelo'}
         </Button>
       </DialogFooter>
     </DialogContent>

@@ -5,16 +5,30 @@ import { Button } from '@/components/ui/button'
 import { EFFORT_LABELS } from '@/models/mainTask'
 import type { TaskTemplate } from '@/models/taskTemplate'
 
-/** "Usar modelo ▾": the saved templates; a click fills the form, the bin deletes one (second click confirms). */
+/**
+ * "Usar modelo ▾": the saved templates; a click fills the form, the bin deletes one (second click confirms). While
+ * the list loads, or when it did not load, the button says so and stays off.
+ */
 export function TemplatePicker({
   templates,
+  loading,
+  error,
   onUse,
   onRemove,
 }: {
   templates: TaskTemplate[]
+  loading: boolean
+  error: string | null
   onUse: (template: TaskTemplate) => void
   onRemove: (templateId: string) => void
 }) {
+  const label = loading
+    ? 'Carregando modelos…'
+    : error !== null
+      ? 'Modelos indisponíveis'
+      : templates.length === 0
+        ? 'Nenhum modelo'
+        : `Usar modelo (${templates.length})`
   const [open, setOpen] = useState(false)
   const [confirmingId, setConfirmingId] = useState<string | null>(null)
 
@@ -27,9 +41,15 @@ export function TemplatePicker({
       }}
     >
       <Popover.Trigger asChild>
-        <Button type="button" variant="outline" size="sm" disabled={templates.length === 0}>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={templates.length === 0}
+          title={error ?? undefined}
+        >
           <LayoutTemplateIcon />
-          {templates.length === 0 ? 'Nenhum modelo' : `Usar modelo (${templates.length})`}
+          {label}
           {templates.length > 0 && <ChevronDownIcon />}
         </Button>
       </Popover.Trigger>

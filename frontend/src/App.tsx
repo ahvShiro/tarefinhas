@@ -4,6 +4,7 @@ import { AuthProvider } from '@/controllers/AuthProvider'
 import { RequireAuth } from '@/components/RequireAuth'
 import { usePreviewBubbleTheme } from '@/controllers/bubbleThemePreview'
 import { AttachmentsProvider } from '@/controllers/AttachmentsProvider'
+import { TaskTemplatesProvider } from '@/controllers/TaskTemplatesProvider'
 import { TasksProvider } from '@/controllers/TasksProvider'
 import { ToastProvider } from '@/controllers/ToastProvider'
 import { GalleryView } from '@/views/GalleryView'
@@ -37,7 +38,9 @@ export default function App() {
               <RequireAuth>
                 <TasksProvider>
                   <AttachmentsProvider>
-                    <OverviewView />
+                    <TaskTemplatesProvider>
+                      <OverviewView />
+                    </TaskTemplatesProvider>
                   </AttachmentsProvider>
                 </TasksProvider>
               </RequireAuth>
@@ -49,7 +52,9 @@ export default function App() {
               <RequireAuth>
                 <TasksProvider>
                   <AttachmentsProvider>
-                    <PickView />
+                    <TaskTemplatesProvider>
+                      <PickView />
+                    </TaskTemplatesProvider>
                   </AttachmentsProvider>
                 </TasksProvider>
               </RequireAuth>
@@ -73,7 +78,9 @@ export default function App() {
               <RequireAuth>
                 <TasksProvider>
                   <AttachmentsProvider>
-                    <ProfileView />
+                    <TaskTemplatesProvider>
+                      <ProfileView />
+                    </TaskTemplatesProvider>
                   </AttachmentsProvider>
                 </TasksProvider>
               </RequireAuth>

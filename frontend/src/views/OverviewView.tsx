@@ -200,9 +200,9 @@ export function OverviewView() {
       onSaveTemplate: (mainTaskId) => {
         const mainTask = getMainTask(mainTaskId)
         if (!mainTask) return
-        const stored = saveTemplate(templateFromMainTask(mainTask, miniTasks, crypto.randomUUID(), new Date().toISOString()))
-        if (stored) toast(`Modelo “${mainTask.name}” salvo. Use em “Nova tarefa”.`)
-        else toast('O navegador não deixou guardar o modelo.', 'error')
+        void saveTemplate(templateFromMainTask(mainTask, miniTasks)).then((result) =>
+          result.ok ? toast(`Modelo “${mainTask.name}” salvo. Use em “Nova tarefa”.`) : toast(result.message, 'error'),
+        )
       },
       onSendToToday: (mainTaskId) => {
         const count = miniTasks.filter(

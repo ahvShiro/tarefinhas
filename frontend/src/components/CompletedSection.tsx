@@ -45,11 +45,10 @@ export function CompletedSection() {
   const { toast } = useToast()
   const { save: saveTemplate } = useTaskTemplates()
 
-  function saveAsTemplate(mainTask: MainTask) {
-    const steps = miniTasks.filter((miniTask) => miniTask.mainTaskId === mainTask.id)
-    const stored = saveTemplate(templateFromMainTask(mainTask, steps, crypto.randomUUID(), new Date().toISOString()))
-    if (stored) toast(`Modelo “${mainTask.name}” salvo. Use em “Nova tarefa”.`)
-    else toast('O navegador não deixou guardar o modelo.', 'error')
+  async function saveAsTemplate(mainTask: MainTask) {
+    const result = await saveTemplate(templateFromMainTask(mainTask, miniTasks))
+    if (result.ok) toast(`Modelo “${mainTask.name}” salvo. Use em “Nova tarefa”.`)
+    else toast(result.message, 'error')
   }
 
   const openStep = miniTasks.find((miniTask) => miniTask.id === stepId)
@@ -120,7 +119,7 @@ export function CompletedSection() {
                     <Button
                       variant="ghost"
                       size="icon-sm"
-                      onClick={() => saveAsTemplate(group.mainTask)}
+                      onClick={() => void saveAsTemplate(group.mainTask)}
                       aria-label={`Salvar “${group.mainTask.name}” como modelo`}
                       title="Salvar como modelo"
                     >

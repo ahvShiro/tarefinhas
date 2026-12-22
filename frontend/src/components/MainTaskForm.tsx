@@ -113,7 +113,9 @@ export function MainTaskForm({ onSubmit, onDone, onDraftChange, color, className
   const [submitting, setSubmitting] = useState(false)
   // Without a pick (the dialog), the app picks a free color when it saves.
   const [pickedColor, setPickedColor] = useState<string | undefined>(color)
-  const { templates, save: saveTemplate, remove: removeTemplate } = useTaskTemplates()
+  const { templates, loading: templatesLoading, loadError: templatesError, save: saveTemplate, remove: removeTemplate } =
+    useTaskTemplates()
+  const [savingTemplate, setSavingTemplate] = useState(false)
   // Answer to "Salvar como modelo", shown for a moment under the buttons.
   const [templateNote, setTemplateNote] = useState<{ text: string; error: boolean } | null>(null)
   const [suggestion, setSuggestion] = useState<Suggestion | null>(null)
@@ -192,22 +194,27 @@ export function MainTaskForm({ onSubmit, onDone, onDraftChange, color, className
     setTemplateNote(null)
   }
 
-  function saveAsTemplate() {
-    const template = templateFrom(
-      { name, description, steps: steps.map((step) => step.text), effort, deadlineDays },
-      crypto.randomUUID(),
-      new Date().toISOString(),
-    )
+  async function saveAsTemplate() {
+    const template = templateFrom({ name, description, steps: steps.map((step) => step.text), effort, deadlineDays })
     if (!template) {
       setTemplateNote({ text: 'Para salvar um modelo, escreva o nome e pelo menos 1 passo.', error: true })
       return
     }
-    const stored = saveTemplate(template)
-    setTemplateNote(
-      stored
-        ? { text: `Modelo “${template.name}” salvo neste navegador.`, error: false }
-        : { text: 'O navegador não deixou guardar o modelo (espaço cheio ou bloqueado).', error: true },
-    )
+    setSavingTemplate(true)
+    setTemplateNote(null)
+    try {
+      const result = await saveTemplate(template)
+      setTemplateNote(
+        result.ok ? { text: `Modelo “${template.name}” salvo.`, error: false } : { text: result.message, error: true },
+      )
+    } finally {
+      setSavingTemplate(false)
+    }
+  }
+
+  async function removeSavedTemplate(templateId: string) {
+    const result = await removeTemplate(templateId)
+    if (!result.ok) setTemplateNote({ text: result.message, error: true })
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -235,7 +242,13 @@ export function MainTaskForm({ onSubmit, onDone, onDraftChange, color, className
   return (
     <div className={cn('flex flex-col gap-4', className)}>
       <div>
-        <TemplatePicker templates={templates} onUse={applyTemplate} onRemove={removeTemplate} />
+        <TemplatePicker
+          templates={templates}
+          loading={templatesLoading}
+          error={templatesError}
+          onUse={applyTemplate}
+          onRemove={removeSavedTemplate}
+        />
       </div>
 
       <form noValidate onSubmit={handleSubmit} className="flex flex-col gap-4">
@@ -359,9 +372,9 @@ export function MainTaskForm({ onSubmit, onDone, onDraftChange, color, className
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <Button type="button" variant="outline" onClick={saveAsTemplate}>
+          <Button type="button" variant="outline" onClick={() => void saveAsTemplate()} disabled={savingTemplate}>
             <BookmarkPlusIcon />
-            Salvar como modelo
+            {savingTemplate ? 'Salvando modelo…' : 'Salvar como modelo'}
           </Button>
           <Button type="submit" disabled={submitting}>
             Salvar
