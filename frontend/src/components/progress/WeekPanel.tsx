@@ -72,7 +72,7 @@ function WeekBody({
   hasNext: boolean
   onMove: (delta: number) => void
 }) {
-  const { attachments, available } = useAttachments()
+  const { attachments } = useAttachments()
   const [photoIndex, setPhotoIndex] = useState<number | null>(null)
   const theme = useProgressTheme()
 
@@ -129,7 +129,7 @@ function WeekBody({
         ))}
       </div>
 
-      {available && records.length > 0 && (
+      {records.length > 0 && (
         <section className="flex flex-col gap-2">
           <h3 className="text-sm font-medium">Registros da semana</h3>
           {photos.length > 0 && (

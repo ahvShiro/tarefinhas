@@ -1,13 +1,14 @@
 import type { ArchivedStep, StepAttachment, StepFile, StepText, TaskPhoto } from '../stepAttachment'
+import { ApiError, request } from './apiClient'
 
-// For now what is attached to the steps (photos, texts, files) lives on this computer, saved by the dev server
-// (`dev-server/stepAttachments.ts`). The account is the one in the login cookie. When the backend gets routes for
-// this, only this file changes.
+// Texts are saved by the API (`/attachments`, `StepAttachmentController` in the backend). Photos and files still live
+// on this computer, saved by the dev server (`dev-server/stepAttachments.ts`, the account of the login cookie); when
+// the backend gets them, only this file changes.
 
 const ENDPOINT = '/__local/attachments'
 
-/** Attachments work only with the dev server (`npm run dev`). The production build has no endpoint for them yet. */
-export const ATTACHMENTS_AVAILABLE = import.meta.env.DEV
+/** Photos and files work only with the dev server (`npm run dev`). Texts work everywhere. */
+export const PHOTOS_AND_FILES_AVAILABLE = import.meta.env.DEV
 
 export class AttachmentStoreError extends Error {
   readonly status: number
@@ -25,7 +26,6 @@ const MESSAGES: Record<string, string> = {
   'file-type': 'Esse tipo de arquivo não é aceito.',
   'file-content': 'O conteúdo do arquivo não bate com o tipo dele.',
   'empty-file': 'O arquivo está vazio.',
-  'invalid-text': 'O texto está vazio ou passa de 5.000 caracteres.',
   'signed-out': 'Sua sessão acabou. Entre de novo.',
   'local-only': 'Os anexos só funcionam neste computador por enquanto.',
 }
@@ -59,9 +59,66 @@ const json = (body: unknown): RequestInit => ({
   body: JSON.stringify(body),
 })
 
+// Shape of the API (`StepAttachmentResponse` in the backend). Null fields become undefined, as in the models.
+interface ApiArchivedStep {
+  stepText: string
+  stepPosition: number
+  mainTaskId: string
+  mainTaskName: string
+  mainTaskDescription: string
+  mainTaskColor: string
+  doneAt: string
+}
+
+interface ApiAttachment {
+  id: string
+  miniTaskId: string
+  kind: string
+  text: string | null
+  createdAt: string
+  updatedAt: string | null
+  archived: ApiArchivedStep | null
+}
+
+/** A text from the API, or null for a kind this app does not read from the API yet. */
+function toStepText(api: ApiAttachment): StepText | null {
+  if (api.kind !== 'text' || typeof api.text !== 'string') return null
+  return {
+    kind: 'text',
+    id: api.id,
+    miniTaskId: api.miniTaskId,
+    text: api.text,
+    createdAt: api.createdAt,
+    ...(api.updatedAt ? { updatedAt: api.updatedAt } : {}),
+    ...(api.archived ? { archived: { ...api.archived } } : {}),
+  }
+}
+
+function toSavedText(api: ApiAttachment): StepText {
+  const text = toStepText(api)
+  if (!text) throw new AttachmentStoreError(0, 'Não foi possível concluir. Tente de novo.')
+  return text
+}
+
+/** Calls the API, turning its errors into the same error the dev-server calls throw (the 401 is handled centrally). */
+async function api<T>(path: string, options?: Parameters<typeof request>[1]): Promise<T> {
+  try {
+    return await request<T>(path, options)
+  } catch (error) {
+    if (error instanceof ApiError) throw new AttachmentStoreError(error.status, error.message)
+    throw error
+  }
+}
+
+/** Texts from the API and, with the dev server, photos and files from this computer. */
 export async function listAttachments(): Promise<StepAttachment[]> {
-  const { attachments } = await call<{ attachments: StepAttachment[] }>('')
-  return attachments
+  const [fromApi, local] = await Promise.all([
+    api<ApiAttachment[]>('/attachments'),
+    PHOTOS_AND_FILES_AVAILABLE ? call<{ attachments: StepAttachment[] }>('') : { attachments: [] },
+  ])
+  const texts = fromApi.flatMap((item) => toStepText(item) ?? [])
+  // Texts once saved by the dev server are no longer read: texts live in the API now.
+  return [...texts, ...local.attachments.filter((item) => item.kind !== 'text')]
 }
 
 export async function uploadPhoto(miniTaskId: string, file: File): Promise<TaskPhoto> {
@@ -84,20 +141,28 @@ export async function uploadFile(miniTaskId: string, file: File): Promise<StepFi
 }
 
 export async function createText(miniTaskId: string, text: string): Promise<StepText> {
-  const { attachment } = await call<{ attachment: StepText }>('/texts', { method: 'POST', ...json({ miniTaskId, text }) })
-  return attachment
+  const saved = await api<ApiAttachment>(`/mini-tasks/${encodeURIComponent(miniTaskId)}/attachments/texts`, {
+    method: 'POST',
+    body: { text },
+  })
+  return toSavedText(saved)
 }
 
 export async function updateText(textId: string, text: string): Promise<StepText> {
-  const { attachment } = await call<{ attachment: StepText }>(`/${encodeURIComponent(textId)}/text`, {
-    method: 'PUT',
-    ...json({ text }),
+  const saved = await api<ApiAttachment>(`/attachments/${encodeURIComponent(textId)}`, {
+    method: 'PATCH',
+    body: { text },
   })
-  return attachment
+  return toSavedText(saved)
 }
 
-export async function deleteAttachment(attachmentId: string): Promise<void> {
-  await call(`/${encodeURIComponent(attachmentId)}`, { method: 'DELETE' })
+/** A text goes to the API; a photo or a file to the dev server. */
+export async function deleteAttachment(attachment: Pick<StepAttachment, 'id' | 'kind'>): Promise<void> {
+  if (attachment.kind === 'text') {
+    await api<void>(`/attachments/${encodeURIComponent(attachment.id)}`, { method: 'DELETE' })
+    return
+  }
+  await call(`/${encodeURIComponent(attachment.id)}`, { method: 'DELETE' })
 }
 
 /** Address of a photo or file itself, for `<img src>`, `<audio src>` and downloads. */
@@ -120,12 +185,12 @@ export async function fetchAttachmentBlob(attachmentId: string): Promise<Blob> {
   return response.blob()
 }
 
-/** The step was done and is being deleted: keep its attachments with a copy of the step and task. */
+/** The step was done and is being deleted: keep its photos and files with a copy of the step and task (dev server). */
 export async function archiveStepAttachments(miniTaskId: string, archived: ArchivedStep): Promise<void> {
   await call(`/step/${encodeURIComponent(miniTaskId)}/archive`, { method: 'POST', ...json(archived) })
 }
 
-/** The step was not done and is being deleted: its attachments go with it. */
+/** The step was not done and is being deleted: its photos and files go with it (dev server). */
 export async function dropStepAttachments(miniTaskId: string): Promise<void> {
   await call(`/step/${encodeURIComponent(miniTaskId)}`, { method: 'DELETE' })
 }

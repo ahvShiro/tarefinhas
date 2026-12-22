@@ -12,13 +12,15 @@ import br.com.shiroshima.backend.exceptions.StorageUnavailableException;
 import br.com.shiroshima.backend.repositories.MainTaskRepository;
 import br.com.shiroshima.backend.repositories.MiniTaskRepository;
 import br.com.shiroshima.backend.repositories.ProfilePhotoStorage;
+import br.com.shiroshima.backend.repositories.StepAttachmentRepository;
 import br.com.shiroshima.backend.repositories.UserRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
 /**
  * Removes for good the accounts deleted more than the grace period ago: the profile photo in the storage, then the
- * steps, the tasks (deleted ones too) and the user, in one transaction per account. Runs every purge interval.
+ * step attachments, the steps, the tasks (deleted ones too) and the user, in one transaction per account. Runs every
+ * purge interval.
  * An account that fails (the storage did not answer) stays and is tried again on the next run. The log has only ids,
  * never e-mails.
  */
@@ -30,6 +32,7 @@ public class AccountPurgeService {
     private final UserRepository userRepository;
     private final MainTaskRepository mainTaskRepository;
     private final MiniTaskRepository miniTaskRepository;
+    private final StepAttachmentRepository stepAttachmentRepository;
     private final ProfilePhotoStorage profilePhotoStorage;
     private final AccountDeletionProperties accountDeletion;
     private final TransactionTemplate transactionTemplate;
@@ -55,6 +58,7 @@ public class AccountPurgeService {
         // is not there is no error, so trying again is safe.
         profilePhotoStorage.delete(userId);
         transactionTemplate.executeWithoutResult(status -> {
+            stepAttachmentRepository.purgeAllOfUser(userId);
             miniTaskRepository.purgeAllOfUser(userId);
             mainTaskRepository.purgeAllOfUser(userId);
             userRepository.purge(userId, cutoff);

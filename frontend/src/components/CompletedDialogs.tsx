@@ -149,7 +149,7 @@ function StepBody({
       <div className="absolute top-2 right-10">
         <AttachButton state={attachments} />
       </div>
-      <DialogHeader className={attachments.available ? 'pr-28' : undefined}>
+      <DialogHeader className="pr-28">
         <button
           type="button"
           onClick={() => onOpenTask(mainTask.id)}

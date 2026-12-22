@@ -1,5 +1,6 @@
 package br.com.shiroshima.backend.repositories;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -38,6 +39,13 @@ public interface MiniTaskRepository extends JpaRepository<MiniTask, UUID> {
     /** Highest step position in the MainTask, or 0 without steps. */
     @Query("select coalesce(max(miniTask.position), 0) from MiniTask miniTask where miniTask.mainTask = :mainTask")
     int findMaxPosition(@Param("mainTask") MainTask mainTask);
+
+    /**
+     * MiniTasks by id, deleted ones included (native SQL, no @SQLRestriction): attachments of done steps outlive the
+     * step. Only for ids already checked as the user's (from their own attachments).
+     */
+    @Query(value = "select * from mini_tasks where id in (:ids)", nativeQuery = true)
+    List<MiniTask> findAllByIdIncludingDeleted(@Param("ids") Collection<UUID> ids);
 
     /**
      * Removes for good every miniTask of the user's MainTasks, deleted ones included (native SQL, no @SQLRestriction).

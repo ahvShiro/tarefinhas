@@ -14,6 +14,7 @@ import {
 import { Button } from '@/components/ui/button'
 import { useAttachments } from '@/controllers/useAttachments'
 import { attachmentFileUrl, photoUrl } from '@/models/repositories/attachmentStore'
+import { LinkifiedText } from './LinkifiedText'
 import { FILE_ACCEPT, formatSize, type StepText } from '@/models/stepAttachment'
 import { FileTypeIcon } from './attachmentIcons'
 import { PhotoLightbox } from './PhotoLightbox'
@@ -54,7 +55,7 @@ export function AttachButton({ state, compact = false }: { state: StepAttachment
   const photoInput = useRef<HTMLInputElement>(null)
   const fileInput = useRef<HTMLInputElement>(null)
   const [writing, setWriting] = useState(false)
-  if (!state.available) return null
+  const allKinds = state.photosAndFilesAvailable
 
   return (
     <>
@@ -68,7 +69,7 @@ export function AttachButton({ state, compact = false }: { state: StepAttachment
             size={compact ? 'icon-sm' : 'sm'}
             disabled={state.sending || state.loading}
             aria-label={compact ? `Anexar ao passo “${state.miniTask.text}”` : undefined}
-            title={compact ? (state.sending ? 'Enviando…' : 'Anexar foto, texto ou arquivo') : undefined}
+            title={compact ? (state.sending ? 'Enviando…' : allKinds ? 'Anexar foto, texto ou arquivo' : 'Anexar texto') : undefined}
           >
             {state.sending ? <Loader2Icon className="animate-spin" /> : <PaperclipIcon />}
             {!compact && (state.sending ? 'Enviando…' : 'Anexar')}
@@ -77,21 +78,25 @@ export function AttachButton({ state, compact = false }: { state: StepAttachment
         </DropdownMenu.Trigger>
         <DropdownMenu.Portal>
           <DropdownMenu.Content className={CONTENT_CLASS} align="end" sideOffset={4}>
-            <DropdownMenu.Item className={ITEM_CLASS} onSelect={() => photoInput.current?.click()}>
-              <ImagePlusIcon />
-              Foto
-            </DropdownMenu.Item>
+            {allKinds && (
+              <DropdownMenu.Item className={ITEM_CLASS} onSelect={() => photoInput.current?.click()}>
+                <ImagePlusIcon />
+                Foto
+              </DropdownMenu.Item>
+            )}
             <DropdownMenu.Item className={ITEM_CLASS} onSelect={() => setWriting(true)}>
               <StickyNoteIcon />
               Texto
             </DropdownMenu.Item>
-            <DropdownMenu.Item className={ITEM_CLASS} onSelect={() => fileInput.current?.click()}>
-              <FilePlusIcon />
-              <span className="flex flex-col">
-                Arquivo
-                <span className="text-[11px] text-muted-foreground">PDF, documento, planilha, áudio · até 10 MB</span>
-              </span>
-            </DropdownMenu.Item>
+            {allKinds && (
+              <DropdownMenu.Item className={ITEM_CLASS} onSelect={() => fileInput.current?.click()}>
+                <FilePlusIcon />
+                <span className="flex flex-col">
+                  Arquivo
+                  <span className="text-[11px] text-muted-foreground">PDF, documento, planilha, áudio · até 10 MB</span>
+                </span>
+              </DropdownMenu.Item>
+            )}
           </DropdownMenu.Content>
         </DropdownMenu.Portal>
       </DropdownMenu.Root>
@@ -108,7 +113,7 @@ export function AttachButton({ state, compact = false }: { state: StepAttachment
 /** "Enviar foto": picks one or more images from the computer (the photo suggestion after a step is done). */
 export function SendPhotoButton({ state }: { state: StepAttachmentsState }) {
   const inputRef = useRef<HTMLInputElement>(null)
-  if (!state.available) return null
+  if (!state.photosAndFilesAvailable) return null
   return (
     <>
       <HiddenPicker inputRef={inputRef} accept={PHOTO_ACCEPT} onFiles={(files) => void state.sendPhotos(files)} />
@@ -166,10 +171,6 @@ export function StepAttachmentList({ state }: { state: StepAttachmentsState }) {
   const [editing, setEditing] = useState<StepText | null>(null)
   const { miniTask } = state
 
-  if (!state.available) {
-    return <p className="text-xs text-muted-foreground">Os anexos só funcionam no servidor local por enquanto.</p>
-  }
-
   const photos = photosOf(miniTask.id)
   const texts = textsOf(miniTask.id)
   const files = filesOf(miniTask.id)
@@ -191,7 +192,9 @@ export function StepAttachmentList({ state }: { state: StepAttachmentsState }) {
       {state.loadError && <p className="text-xs text-destructive">{state.loadError}</p>}
       {empty && (
         <p className="text-sm text-muted-foreground">
-          Nada anexado ainda. Use “Anexar”, no topo, para enviar uma foto, um texto ou um arquivo.
+          {state.photosAndFilesAvailable
+            ? 'Nada anexado ainda. Use “Anexar”, no topo, para enviar uma foto, um texto ou um arquivo.'
+            : 'Nada anexado ainda. Use “Anexar”, no topo, para escrever um texto.'}
         </p>
       )}
 
@@ -228,7 +231,9 @@ export function StepAttachmentList({ state }: { state: StepAttachmentsState }) {
         <ul className="flex flex-col gap-2" aria-label="Textos do passo">
           {texts.map((text) => (
             <li key={text.id} className="group relative rounded-lg border bg-muted/40 py-2 pr-16 pl-3">
-              <p className="line-clamp-6 text-sm whitespace-pre-wrap break-words">{text.text}</p>
+              <p className="line-clamp-6 text-sm whitespace-pre-wrap break-words">
+                <LinkifiedText text={text.text} />
+              </p>
               <div className="absolute top-1.5 right-1.5 flex items-center gap-1">
                 <button
                   type="button"
@@ -309,7 +314,6 @@ const STRIP_MAX = 4
 /** A small row with the first photos of a step and how many texts and files it has. Nothing when it has none. */
 export function StepAttachmentStrip({ state }: { state: StepAttachmentsState }) {
   const { photosOf, textsOf, filesOf } = useAttachments()
-  if (!state.available) return null
   const photos = photosOf(state.miniTask.id)
   const texts = textsOf(state.miniTask.id).length
   const files = filesOf(state.miniTask.id).length

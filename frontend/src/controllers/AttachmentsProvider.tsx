@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import {
-  ATTACHMENTS_AVAILABLE,
+  PHOTOS_AND_FILES_AVAILABLE,
   AttachmentStoreError,
   archiveStepAttachments,
   createText,
@@ -12,13 +12,11 @@ import {
   uploadFile,
   uploadPhoto,
 } from '@/models/repositories/attachmentStore'
-import { noteStore } from '@/models/repositories/noteStore'
 import type { MainTask } from '@/models/mainTask'
 import type { MiniTask } from '@/models/miniTask'
 import {
   MAX_FILE_BYTES,
   MAX_PHOTO_BYTES,
-  MAX_TEXT_LENGTH,
   archivedStepOf,
   isAcceptedFile,
   type StepAttachment,
@@ -42,35 +40,6 @@ function messageOf(error: unknown): string {
 
 const byCreation = (a: StepAttachment, b: StepAttachment) => a.createdAt.localeCompare(b.createdAt)
 
-// Accounts whose old notes are being moved now (the provider can mount twice in development).
-const movingNotes = new Set<string>()
-
-/**
- * The old step notes (one per step, in this browser) become texts of their steps, saved with the photos. A note
- * that is already a text (same step and words) is not sent again. The old store is emptied only when all went.
- */
-async function moveNotesToTexts(accountId: string, loaded: StepAttachment[]): Promise<StepText[]> {
-  const notes = Object.entries(noteStore.get(accountId))
-  if (notes.length === 0 || movingNotes.has(accountId)) return []
-  movingNotes.add(accountId)
-  const created: StepText[] = []
-  try {
-    for (const [miniTaskId, note] of notes) {
-      const text = note.text.slice(0, MAX_TEXT_LENGTH)
-      const exists = loaded.some(
-        (attachment) => attachment.kind === 'text' && attachment.miniTaskId === miniTaskId && attachment.text === text,
-      )
-      if (!exists) created.push(await createText(miniTaskId, text))
-    }
-    noteStore.set(accountId, {})
-  } catch {
-    // Some did not go: the notes stay in the browser and the next visit tries again (without repeating).
-  } finally {
-    movingNotes.delete(accountId)
-  }
-  return created
-}
-
 /**
  * What proves how each step was done: photos, texts and light files. Loads them once and keeps the list as they
  * come and go.
@@ -78,20 +47,18 @@ async function moveNotesToTexts(accountId: string, loaded: StepAttachment[]): Pr
 export function AttachmentsProvider({ children }: { children: ReactNode }) {
   const { accountId } = useAuth()
   const [attachments, setAttachments] = useState<StepAttachment[]>([])
-  const [loading, setLoading] = useState(ATTACHMENTS_AVAILABLE)
+  const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
 
+  // Loads again when another account signs in.
   useEffect(() => {
-    if (!ATTACHMENTS_AVAILABLE) return
+    if (accountId === null) return
     let cancelled = false
     listAttachments()
-      .then(async (loaded) => {
+      .then((loaded) => {
         if (cancelled) return
         setAttachments(loaded)
         setLoading(false)
-        if (accountId === null) return
-        const moved = await moveNotesToTexts(accountId, loaded)
-        if (moved.length > 0) setAttachments((list) => [...list, ...moved])
       })
       .catch((error: unknown) => {
         if (cancelled) return
@@ -163,46 +130,56 @@ export function AttachmentsProvider({ children }: { children: ReactNode }) {
   const editText = useCallback(async (textId: string, text: string): Promise<AttachmentResult> => {
     try {
       const saved = await updateText(textId, text)
-      // The server does not send `archived` differently: keep what the list had.
-      setAttachments((list) => list.map((item) => (item.id === textId ? { ...item, ...saved } : item)))
+      // The API sends `archived` too; keep what the list had if the answer has none (a step deleted just now).
+      setAttachments((list) =>
+        list.map((item) => (item.id === textId ? { ...saved, archived: saved.archived ?? item.archived } : item)),
+      )
       return { ok: true }
     } catch (error) {
       return { ok: false, message: messageOf(error) }
     }
   }, [])
 
-  const deleteAttachments = useCallback(async (attachmentIds: string[]): Promise<AttachmentResult> => {
-    for (const attachmentId of attachmentIds) {
-      try {
-        await removeAttachment(attachmentId)
-        setAttachments((list) => list.filter((item) => item.id !== attachmentId))
-      } catch (error) {
-        return { ok: false, message: messageOf(error) }
+  const deleteAttachments = useCallback(
+    async (attachmentIds: string[]): Promise<AttachmentResult> => {
+      for (const attachmentId of attachmentIds) {
+        const attachment = attachments.find((item) => item.id === attachmentId)
+        if (!attachment) continue
+        try {
+          await removeAttachment(attachment)
+          setAttachments((list) => list.filter((item) => item.id !== attachmentId))
+        } catch (error) {
+          return { ok: false, message: messageOf(error) }
+        }
       }
-    }
-    return { ok: true }
-  }, [])
+      return { ok: true }
+    },
+    [attachments],
+  )
 
   const deleteAttachment = useCallback(
     (attachmentId: string) => deleteAttachments([attachmentId]),
     [deleteAttachments],
   )
 
-  // Only steps that have attachments call the server.
+  // The API settles the texts by itself when it deletes the step. Only steps with photos or files call the dev
+  // server; the list on screen changes for all kinds.
   const settleDeletedSteps = useCallback(
     async (steps: { miniTask: MiniTask; mainTask: MainTask }[]): Promise<AttachmentResult> => {
       const withAttachments = new Set(attachments.map((item) => item.miniTaskId))
+      const withLocal = new Set(attachments.filter((item) => item.kind !== 'text').map((item) => item.miniTaskId))
       for (const { miniTask, mainTask } of steps) {
         if (!withAttachments.has(miniTask.id)) continue
+        const local = withLocal.has(miniTask.id)
         try {
           if (miniTask.done) {
             const archived = archivedStepOf(miniTask, mainTask)
-            await archiveStepAttachments(miniTask.id, archived)
+            if (local) await archiveStepAttachments(miniTask.id, archived)
             setAttachments((list) =>
               list.map((item) => (item.miniTaskId === miniTask.id ? { ...item, archived } : item)),
             )
           } else {
-            await dropStepAttachments(miniTask.id)
+            if (local) await dropStepAttachments(miniTask.id)
             setAttachments((list) => list.filter((item) => item.miniTaskId !== miniTask.id))
           }
         } catch (error) {
@@ -234,7 +211,7 @@ export function AttachmentsProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<AttachmentsContextValue>(
     () => ({
-      available: ATTACHMENTS_AVAILABLE,
+      photosAndFilesAvailable: PHOTOS_AND_FILES_AVAILABLE,
       loading,
       loadError,
       attachments,

@@ -6,8 +6,8 @@ import type { StepAttachment, StepFile, StepText, TaskPhoto } from '@/models/ste
 export type AttachmentResult = { ok: true } | { ok: false; message: string }
 
 export interface AttachmentsContextValue {
-  /** False in the production build: attachments need the dev server for now. */
-  available: boolean
+  /** False in the production build: photos and files need the dev server for now. Texts work everywhere. */
+  photosAndFilesAvailable: boolean
   loading: boolean
   /** Why the attachments did not load, or null. */
   loadError: string | null
@@ -30,7 +30,8 @@ export interface AttachmentsContextValue {
   deleteAttachments(attachmentIds: string[]): Promise<AttachmentResult>
   /**
    * Call before deleting steps (or a whole task). Attachments of done steps stay in the gallery with a copy of the
-   * step and task; those of steps not done are deleted with them.
+   * step and task; those of steps not done are deleted with them. The API does this for texts by itself; here only
+   * photos and files go to the dev server, and the list on screen changes for all kinds.
    */
   settleDeletedSteps(steps: { miniTask: MiniTask; mainTask: MainTask }[]): Promise<AttachmentResult>
   /** Downloads the attachments in one .zip file, each with its own name (a text goes as a .txt). */

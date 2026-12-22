@@ -43,7 +43,6 @@ import { PROGRESS_LINK, ROUTES } from './routes'
 export function GalleryView() {
   const { loading: tasksLoading, loadFailed, miniTasks, getMainTask } = useTasks()
   const {
-    available,
     loading: attachmentsLoading,
     loadError,
     attachments,
@@ -130,7 +129,7 @@ export function GalleryView() {
     else toast(ids.length === 1 ? 'Registro apagado.' : `${ids.length} registros apagados.`)
   }
 
-  const ready = available && !tasksLoading && !attachmentsLoading && !loadFailed && !loadError
+  const ready = !tasksLoading && !attachmentsLoading && !loadFailed && !loadError
 
   return (
     <div className="flex min-h-dvh flex-col gap-4 p-3 pb-40 md:pb-24">
@@ -159,9 +158,7 @@ export function GalleryView() {
         </div>
       </header>
 
-      {!available ? (
-        <p className="text-sm text-muted-foreground">A galeria só funciona no servidor local por enquanto.</p>
-      ) : tasksLoading || attachmentsLoading ? (
+      {tasksLoading || attachmentsLoading ? (
         <p className="text-sm text-muted-foreground">Carregando…</p>
       ) : loadFailed || loadError ? (
         <p className="text-sm text-muted-foreground">

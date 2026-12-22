@@ -5,17 +5,16 @@ import path from 'node:path'
 import type { Plugin } from 'vite'
 import { isLocalRequest, readBody, sendJson } from './localRequest.ts'
 
-// Development only, for now: the backend has no routes for this yet. What a person attaches to a step (photos,
-// texts and light files) is kept on this computer, in `local-photos/<account id>/` (outside Git; the folder keeps
-// its first name so the photos sent before stay), with an `index.json` that links each item to its miniTask. Texts
-// live in the index; photos and files are files next to it. The account comes from the login cookie, checked with
+// Development only, for now: the backend has no routes for photos and files yet (texts are saved by the API). Photos
+// and light files attached to a step are kept on this computer, in `local-photos/<account id>/` (outside Git; the
+// folder keeps its first name so the photos sent before stay), next to an `index.json` that links each one to its
+// miniTask. Text records an older version wrote in the index are still listed, and the app ignores them. The account comes from the login cookie, checked with
 // the API (`GET /users/me`), so each person sees only their own. The production build has none of this.
 
 const ENDPOINT = '/__local/attachments'
 const STORAGE_DIR = 'local-photos'
 const MAX_PHOTO_BYTES = 20 * 1024 * 1024
 const MAX_FILE_BYTES = 10 * 1024 * 1024
-const MAX_TEXT_LENGTH = 5000
 const MAX_NAME_LENGTH = 120
 const TOKEN_COOKIE = 'tarefinhas_token'
 const ACCOUNT_CACHE_MS = 60_000
@@ -188,15 +187,6 @@ async function readJson(request: IncomingMessage, maxBytes: number): Promise<{ d
   }
 }
 
-/** The text of a body `{ text }`: trimmed, not blank and not too long. */
-function textOf(data: unknown): string | null {
-  if (typeof data !== 'object' || data === null) return null
-  const text = (data as Record<string, unknown>).text
-  if (typeof text !== 'string') return null
-  const cleaned = text.trim()
-  return cleaned === '' || cleaned.length > MAX_TEXT_LENGTH ? null : cleaned
-}
-
 export function stepAttachments(): Plugin {
   return {
     name: 'tarefinhas:step-attachments',
@@ -324,27 +314,6 @@ export function stepAttachments(): Plugin {
           return sendJson(response, 201, { ok: true, attachment: publicAttachment(record) })
         }
 
-        // POST /texts : { miniTaskId, text }.
-        if (parts.length === 1 && parts[0] === 'texts' && request.method === 'POST') {
-          const body = await readJson(request, 64 * 1024)
-          if ('error' in body) return sendJson(response, body.error[0], { ok: false, error: body.error[1] })
-          const miniTaskId = (body.data as { miniTaskId?: unknown } | null)?.miniTaskId
-          if (typeof miniTaskId !== 'string' || !ID_PATTERN.test(miniTaskId)) {
-            return sendJson(response, 400, { ok: false, error: 'invalid-mini-task' })
-          }
-          const text = textOf(body.data)
-          if (text === null) return sendJson(response, 400, { ok: false, error: 'invalid-text' })
-          const record: AttachmentRecord = {
-            id: randomUUID(),
-            miniTaskId,
-            kind: 'text',
-            text,
-            createdAt: new Date().toISOString(),
-          }
-          await changeIndex(accountId, async (records) => [[...records, record], undefined])
-          return sendJson(response, 201, { ok: true, attachment: publicAttachment(record) })
-        }
-
         // /step/<miniTaskId>/archive and /step/<miniTaskId>: what happens to a step's attachments when the step goes.
         if (parts[0] === 'step' && parts.length >= 2) {
           const miniTaskId = parts[1]
@@ -401,25 +370,6 @@ export function stepAttachments(): Plugin {
             response.setHeader('Content-Security-Policy', 'sandbox; default-src none')
           }
           return response.end(bytes)
-        }
-
-        // PUT /<id>/text : { text }. Only for texts.
-        if (parts.length === 2 && parts[1] === 'text' && request.method === 'PUT') {
-          const body = await readJson(request, 64 * 1024)
-          if ('error' in body) return sendJson(response, body.error[0], { ok: false, error: body.error[1] })
-          const text = textOf(body.data)
-          if (text === null) return sendJson(response, 400, { ok: false, error: 'invalid-text' })
-          const updated = await changeIndex(accountId, async (records) => {
-            let found: AttachmentRecord | undefined
-            const next = records.map((record) => {
-              if (record.id !== id || record.kind !== 'text') return record
-              found = { ...record, text, updatedAt: new Date().toISOString() }
-              return found
-            })
-            return [next, found]
-          })
-          if (!updated) return sendJson(response, 404, { ok: false, error: 'not-found' })
-          return sendJson(response, 200, { ok: true, attachment: publicAttachment(updated) })
         }
 
         // DELETE /<id>

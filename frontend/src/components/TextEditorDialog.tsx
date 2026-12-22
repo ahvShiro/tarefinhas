@@ -37,13 +37,14 @@ function TextEditor({ stepText, initialText = '', onSave, onClose }: Omit<TextEd
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const editing = initialText !== ''
-  const canSave = draft.trim() !== '' && draft.trim() !== initialText.trim() && !saving
+  // Saved as written: spaces at the ends stay. A text of only spaces is not a text.
+  const canSave = draft.trim() !== '' && draft !== initialText && !saving
 
   async function save() {
     if (!canSave) return
     setSaving(true)
     setError(null)
-    const result = await onSave(draft.trim())
+    const result = await onSave(draft)
     setSaving(false)
     if (result.ok) onClose()
     else setError(result.message)

@@ -28,6 +28,7 @@ import br.com.shiroshima.backend.models.MiniTask;
 import br.com.shiroshima.backend.models.User;
 import br.com.shiroshima.backend.repositories.MainTaskRepository;
 import br.com.shiroshima.backend.repositories.MiniTaskRepository;
+import br.com.shiroshima.backend.repositories.StepAttachmentRepository;
 import lombok.RequiredArgsConstructor;
 
 @Service
@@ -37,6 +38,7 @@ public class TaskService {
 
     private final MainTaskRepository mainTaskRepository;
     private final MiniTaskRepository miniTaskRepository;
+    private final StepAttachmentRepository stepAttachmentRepository;
     private final UserService userService;
 
     /** The signed-in user's miniTasks grouped by MainTask. Keeps the query order (oldest MainTask first, steps in order). */
@@ -133,13 +135,17 @@ public class TaskService {
         return MiniTaskSummary.from(miniTask);
     }
 
-    /** Soft delete. A MainTask needs at least 1 step: deleting its last step deletes the MainTask too. */
+    /**
+     * Soft delete. A MainTask needs at least 1 step: deleting its last step deletes the MainTask too. The attachments
+     * of a step not done go with it; those of a done step stay (StepAttachmentService shows them as archived).
+     */
     @Transactional
     public void deleteMiniTask(UUID miniTaskId) {
         MiniTask miniTask = fetchOwnMiniTask(miniTaskId);
         MainTask mainTask = miniTask.getMainTask();
         boolean isLastStep = miniTaskRepository.countByMainTask(mainTask) == 1;
         Instant now = Instant.now();
+        if (!miniTask.isDone()) stepAttachmentRepository.deleteAllOfMiniTask(miniTask, now);
         miniTask.setDeletedAt(now);
         if (isLastStep) mainTask.setDeletedAt(now);
     }

@@ -31,6 +31,7 @@ import {
   type StepFile,
 } from '@/models/stepAttachment'
 import { AttachmentIcon, FileTypeIcon } from './attachmentIcons'
+import { LinkifiedText } from './LinkifiedText'
 import { TextEditorDialog } from './TextEditorDialog'
 
 interface GalleryViewerProps {
@@ -140,7 +141,7 @@ export function GalleryViewer({
                   className="max-h-[55dvh] w-full max-w-2xl overflow-y-auto rounded-2xl px-6 pt-12 pb-6 text-base leading-relaxed whitespace-pre-wrap break-words shadow-sm md:max-h-[62dvh]"
                   style={{ backgroundColor: `color-mix(in srgb, ${entry.mainTask.color} 14%, var(--card))` }}
                 >
-                  {attachment.text}
+                  <LinkifiedText text={attachment.text} />
                 </div>
               ) : (
                 <FilePreview key={attachment.id} file={attachment} color={entry.mainTask.color} />

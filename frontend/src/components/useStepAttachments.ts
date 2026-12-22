@@ -6,7 +6,8 @@ import type { MiniTask } from '@/models/miniTask'
 /** State shared by the "Anexar" button (top of the dialog) and the list of what is attached (in the body). */
 export interface StepAttachmentsState {
   miniTask: MiniTask
-  available: boolean
+  /** Photos and files only with the dev server; texts always. */
+  photosAndFilesAvailable: boolean
   loading: boolean
   sending: boolean
   error: string | null
@@ -20,7 +21,7 @@ export interface StepAttachmentsState {
 
 /** Sending and taking out what proves how a step was done: photos, texts and light files. */
 export function useStepAttachments(miniTask: MiniTask): StepAttachmentsState {
-  const { available, loading, loadError, uploadPhotos, uploadFiles, addText, editText, deleteAttachment } =
+  const { photosAndFilesAvailable, loading, loadError, uploadPhotos, uploadFiles, addText, editText, deleteAttachment } =
     useAttachments()
   const [sending, setSending] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -59,5 +60,5 @@ export function useStepAttachments(miniTask: MiniTask): StepAttachmentsState {
     if (!result.ok) setError(result.message)
   }
 
-  return { miniTask, available, loading, sending, error, loadError, sendPhotos, sendFiles, saveText, remove }
+  return { miniTask, photosAndFilesAvailable, loading, sending, error, loadError, sendPhotos, sendFiles, saveText, remove }
 }

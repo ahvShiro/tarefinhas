@@ -48,7 +48,7 @@ function MiniTaskDetail({
       <div className="absolute top-2 right-10">
         <AttachButton state={attachments} />
       </div>
-      <DialogHeader className={attachments.available ? 'pr-28' : undefined}>
+      <DialogHeader className="pr-28">
         <div className="h-1.5 w-12 rounded-full" style={{ backgroundColor: mainTask.color }} />
         <DialogTitle>{mainTask.name}</DialogTitle>
         <DialogDescription className="whitespace-pre-wrap">{mainTask.description}</DialogDescription>
