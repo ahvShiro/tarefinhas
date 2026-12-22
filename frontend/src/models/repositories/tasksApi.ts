@@ -122,6 +122,10 @@ export function createApiTaskRepository(): TaskRepository {
       await request<void>(`/mini-tasks/${miniTaskId}`, { method: 'DELETE' })
     },
 
+    async deleteMainTask(mainTaskId: string) {
+      await request<void>(`/main-tasks/${mainTaskId}`, { method: 'DELETE' })
+    },
+
     // Only the changed fields go: the API keeps what is missing, and null deadlineDays removes the deadline.
     async updateMainTask(mainTaskId: string, changes: MainTaskChanges) {
       return toMainTask(await request<ApiMainTask>(`/main-tasks/${mainTaskId}`, { method: 'PATCH', body: changes }))

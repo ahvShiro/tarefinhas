@@ -27,11 +27,11 @@ export interface AttachmentsContextValue {
   /** Deletes one by one. Stops at the first one that fails; the ones before it stay deleted. */
   deleteAttachments(attachmentIds: string[]): Promise<AttachmentResult>
   /**
-   * Call before deleting steps (or a whole task). Attachments of done steps stay in the gallery with a copy of the
-   * step and task; those of steps not done are deleted with them. The API does this by itself when it deletes the
-   * step; here only the list on screen changes.
+   * Call after the API deleted steps (or a whole task), with them as they were. Attachments of done steps stay in the
+   * gallery with a copy of the step and task; those of steps not done are gone. The API did this already; here only
+   * the list on screen follows, without waiting for the next load.
    */
-  settleDeletedSteps(steps: { miniTask: MiniTask; mainTask: MainTask }[]): Promise<AttachmentResult>
+  settleDeletedSteps(steps: { miniTask: MiniTask; mainTask: MainTask }[]): void
   /** Downloads the attachments in one .zip file, each with its own name (a text goes as a .txt). */
   downloadAttachments(files: AttachmentDownload[], zipName: string): Promise<AttachmentResult>
 }

@@ -1,5 +1,6 @@
 package br.com.shiroshima.backend.repositories;
 
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -39,6 +40,14 @@ public interface MiniTaskRepository extends JpaRepository<MiniTask, UUID> {
     /** Highest step position in the MainTask, or 0 without steps. */
     @Query("select coalesce(max(miniTask.position), 0) from MiniTask miniTask where miniTask.mainTask = :mainTask")
     int findMaxPosition(@Param("mainTask") MainTask mainTask);
+
+    /** "Excluir tarefa": every step of the MainTask is deleted (soft) at the same time, in one update. */
+    @Modifying
+    @Query("""
+            update MiniTask miniTask set miniTask.deletedAt = :now
+            where miniTask.mainTask = :mainTask and miniTask.deletedAt is null
+            """)
+    int deleteAllOfMainTask(@Param("mainTask") MainTask mainTask, @Param("now") Instant now);
 
     /**
      * MiniTasks by id, deleted ones included (native SQL, no @SQLRestriction): attachments of done steps outlive the

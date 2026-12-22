@@ -10,6 +10,7 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import br.com.shiroshima.backend.models.MainTask;
 import br.com.shiroshima.backend.models.MiniTask;
 import br.com.shiroshima.backend.models.StepAttachment;
 import br.com.shiroshima.backend.models.User;
@@ -54,6 +55,18 @@ public interface StepAttachmentRepository extends JpaRepository<StepAttachment, 
     @Modifying
     @Query(value = "delete from step_attachments where id = :id and deleted_at is not null", nativeQuery = true)
     int purgeDeleted(@Param("id") UUID id);
+
+    /**
+     * "Excluir tarefa": the attachments of the MainTask's steps not done go with them (soft delete); those of done
+     * steps stay. Call before the steps are deleted: the subquery only sees steps not deleted yet.
+     */
+    @Modifying
+    @Query("""
+            update StepAttachment attachment set attachment.deletedAt = :now
+            where attachment.deletedAt is null and attachment.miniTask in (
+                select miniTask from MiniTask miniTask where miniTask.mainTask = :mainTask and miniTask.done = false)
+            """)
+    int deleteAllOfStepsNotDone(@Param("mainTask") MainTask mainTask, @Param("now") Instant now);
 
     /**
      * Removes for good every attachment of the user, deleted ones included (native SQL, no @SQLRestriction). Only for

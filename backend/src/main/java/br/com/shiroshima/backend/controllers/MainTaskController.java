@@ -3,6 +3,7 @@ package br.com.shiroshima.backend.controllers;
 import java.util.UUID;
 
 import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -38,6 +39,13 @@ public class MainTaskController {
     @PatchMapping("/{id}")
     public MainTaskSummary updateMainTask(@PathVariable UUID id, @Valid @RequestBody UpdateMainTaskRequest request) {
         return taskService.updateMainTask(id, request);
+    }
+
+    /** "Excluir tarefa": soft delete of the MainTask with all its steps, in one transaction. */
+    @DeleteMapping("/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void deleteMainTask(@PathVariable UUID id) {
+        taskService.deleteMainTask(id);
     }
 
     @PostMapping("/{id}/mini-tasks")

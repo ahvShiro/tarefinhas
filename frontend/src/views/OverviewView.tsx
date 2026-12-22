@@ -131,9 +131,9 @@ export function OverviewView() {
     },
     [toast],
   )
-  // A confirmed deletion waits a few seconds ("Desfazer") before going to the API.
-  // Before the API deletes, the photos are settled: done steps keep theirs in the gallery, the others lose them.
-  // If the photos cannot be kept, the deletion stops, so the proof of a done step is never lost.
+  // A confirmed deletion waits a few seconds ("Desfazer") before going to the API, which deletes all or nothing and
+  // settles the attachments itself (done steps keep theirs in the gallery, the others lose them). Only after it
+  // answers does the list of attachments on screen follow. A failure is shown, and the item comes back.
   const commitDelete = useCallback(
     async (pending: PendingDelete) => {
       const steps = miniTasks
@@ -144,14 +144,12 @@ export function OverviewView() {
           const mainTask = getMainTask(miniTask.mainTaskId)
           return mainTask ? [{ miniTask, mainTask }] : []
         })
-      const settled = await settleDeletedSteps(steps)
-      if (!settled.ok) {
-        toast(`A exclusão foi cancelada: não deu para guardar as fotos (${settled.message})`, 'error')
-        return
-      }
-      await (pending.kind === 'mainTask' ? deleteMainTask(pending.id) : deleteMiniTask(pending.id))
+      await attempt(async () => {
+        await (pending.kind === 'mainTask' ? deleteMainTask(pending.id) : deleteMiniTask(pending.id))
+        settleDeletedSteps(steps)
+      })
     },
-    [miniTasks, getMainTask, settleDeletedSteps, deleteMainTask, deleteMiniTask, toast],
+    [miniTasks, getMainTask, settleDeletedSteps, deleteMainTask, deleteMiniTask, attempt],
   )
   const { pending: pendingDelete, request: requestDelete, undo: undoDelete } = useUndoableDelete(commitDelete)
   // What the screen shows: the waiting deletion is already hidden.

@@ -25,6 +25,8 @@ export interface TaskRepository {
   updateMiniTask(miniTask: MiniTask): Promise<MiniTask>
   /** Deleting the last step of a MainTask deletes the MainTask too. */
   deleteMiniTask(miniTaskId: string): Promise<void>
+  /** Deletes the MainTask with all its steps, all or nothing. */
+  deleteMainTask(mainTaskId: string): Promise<void>
   /** Saves only the given fields. Returns the saved MainTask. */
   updateMainTask(mainTaskId: string, changes: MainTaskChanges): Promise<MainTask>
 }

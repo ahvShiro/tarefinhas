@@ -206,26 +206,13 @@ export function TasksProvider({ children }: { children: ReactNode }) {
     [mainTasks, mainTasksById, miniTasks],
   )
 
-  const deleteMainTask = useCallback(
-    async (mainTaskId: string) => {
-      // The API has no route for a whole MainTask: its steps go one by one, and the last one takes the MainTask.
-      const stepIds = miniTasks.filter((miniTask) => miniTask.mainTaskId === mainTaskId).map((miniTask) => miniTask.id)
-      const deleted = new Set<string>()
-      try {
-        for (const id of stepIds) {
-          await repository.deleteMiniTask(id)
-          deleted.add(id)
-        }
-      } finally {
-        // If one fails, the screen keeps the steps that are still saved.
-        setMiniTasks((list) => list.filter((miniTask) => !deleted.has(miniTask.id)))
-        if (deleted.size === stepIds.length) {
-          setMainTasks((list) => list.filter((mainTask) => mainTask.id !== mainTaskId))
-        }
-      }
-    },
-    [miniTasks],
-  )
+  // One request, all or nothing: the API deletes the MainTask with every step it has (also those this screen does
+  // not know about). When it fails, nothing changed, and nothing leaves the screen.
+  const deleteMainTask = useCallback(async (mainTaskId: string) => {
+    await repository.deleteMainTask(mainTaskId)
+    setMainTasks((list) => list.filter((mainTask) => mainTask.id !== mainTaskId))
+    setMiniTasks((list) => list.filter((miniTask) => miniTask.mainTaskId !== mainTaskId))
+  }, [])
 
   const sendMainTaskToToday = useCallback(
     async (mainTaskId: string) => {

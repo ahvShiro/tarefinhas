@@ -161,22 +161,16 @@ export function AttachmentsProvider({ children }: { children: ReactNode }) {
 
   // The API settles the attachments by itself when it deletes the step (those of a done step stay, the others go
   // with it). Here only the list on screen follows, without waiting for the next load.
-  const settleDeletedSteps = useCallback(
-    async (steps: { miniTask: MiniTask; mainTask: MainTask }[]): Promise<AttachmentResult> => {
-      for (const { miniTask, mainTask } of steps) {
-        if (miniTask.done) {
-          const archived = archivedStepOf(miniTask, mainTask)
-          setAttachments((list) =>
-            list.map((item) => (item.miniTaskId === miniTask.id ? { ...item, archived } : item)),
-          )
-        } else {
-          setAttachments((list) => list.filter((item) => item.miniTaskId !== miniTask.id))
-        }
+  const settleDeletedSteps = useCallback((steps: { miniTask: MiniTask; mainTask: MainTask }[]) => {
+    for (const { miniTask, mainTask } of steps) {
+      if (miniTask.done) {
+        const archived = archivedStepOf(miniTask, mainTask)
+        setAttachments((list) => list.map((item) => (item.miniTaskId === miniTask.id ? { ...item, archived } : item)))
+      } else {
+        setAttachments((list) => list.filter((item) => item.miniTaskId !== miniTask.id))
       }
-      return { ok: true }
-    },
-    [],
-  )
+    }
+  }, [])
 
   const downloadAttachments = useCallback(
     async (files: AttachmentDownload[], zipName: string): Promise<AttachmentResult> => {

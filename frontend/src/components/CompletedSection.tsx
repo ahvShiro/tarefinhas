@@ -59,14 +59,15 @@ export function CompletedSection() {
     if (!toDelete) return
     const target = toDelete
     setToDelete(null)
-    // Photos first: a done step keeps them in the gallery. If that fails, nothing is deleted.
-    const settled = await settleDeletedSteps([target])
-    if (!settled.ok) {
-      toast(`Não foi excluído: não deu para guardar as fotos (${settled.message})`, 'error')
+    // The API keeps the attachments of a done step (they stay in the gallery); then the list on screen follows.
+    try {
+      await deleteMiniTask(target.miniTask.id)
+    } catch (error) {
+      toast(error instanceof Error && error.message ? error.message : 'Não foi possível excluir. Tente de novo.', 'error')
       return
     }
-    await deleteMiniTask(target.miniTask.id)
-    toast(`“${target.miniTask.text}” foi excluído. As fotos dele continuam na galeria.`)
+    settleDeletedSteps([target])
+    toast(`“${target.miniTask.text}” foi excluído. Os anexos dele continuam na galeria.`)
   }
 
   return (

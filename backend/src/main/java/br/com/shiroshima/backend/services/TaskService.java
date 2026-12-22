@@ -150,6 +150,20 @@ public class TaskService {
         if (isLastStep) mainTask.setDeletedAt(now);
     }
 
+    /**
+     * "Excluir tarefa": the MainTask and all its steps, soft deleted in one transaction and at the same time, so it is
+     * all or nothing (also the steps the client did not know about, e.g. created on another device). Same rule as
+     * deleting a step: the attachments of steps not done go with them; those of done steps stay (archived).
+     */
+    @Transactional
+    public void deleteMainTask(UUID mainTaskId) {
+        MainTask mainTask = fetchOwnMainTask(mainTaskId);
+        Instant now = Instant.now();
+        stepAttachmentRepository.deleteAllOfStepsNotDone(mainTask, now);
+        miniTaskRepository.deleteAllOfMainTask(mainTask, now);
+        mainTask.setDeletedAt(now);
+    }
+
     private MainTask fetchOwnMainTask(UUID mainTaskId) {
         return mainTaskRepository.findByIdAndUser(mainTaskId, userService.fetchAuthenticatedUser())
                 .orElseThrow(() -> new NotFoundException("Tarefa não encontrada."));
