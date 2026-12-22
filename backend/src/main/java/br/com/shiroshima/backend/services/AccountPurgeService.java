@@ -9,6 +9,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import br.com.shiroshima.backend.configs.AccountDeletionProperties;
 import br.com.shiroshima.backend.exceptions.StorageUnavailableException;
+import br.com.shiroshima.backend.repositories.AttachmentStorage;
 import br.com.shiroshima.backend.repositories.MainTaskRepository;
 import br.com.shiroshima.backend.repositories.MiniTaskRepository;
 import br.com.shiroshima.backend.repositories.ProfilePhotoStorage;
@@ -18,8 +19,8 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
 /**
- * Removes for good the accounts deleted more than the grace period ago: the profile photo in the storage, then the
- * step attachments, the steps, the tasks (deleted ones too) and the user, in one transaction per account. Runs every
+ * Removes for good the accounts deleted more than the grace period ago: the profile photo and the step photos and files in
+ * the storage, then the step attachments, the steps, the tasks (deleted ones too) and the user, in one transaction per account. Runs every
  * purge interval.
  * An account that fails (the storage did not answer) stays and is tried again on the next run. The log has only ids,
  * never e-mails.
@@ -34,6 +35,7 @@ public class AccountPurgeService {
     private final MiniTaskRepository miniTaskRepository;
     private final StepAttachmentRepository stepAttachmentRepository;
     private final ProfilePhotoStorage profilePhotoStorage;
+    private final AttachmentStorage attachmentStorage;
     private final AccountDeletionProperties accountDeletion;
     private final TransactionTemplate transactionTemplate;
 
@@ -46,7 +48,7 @@ public class AccountPurgeService {
             try {
                 purge(userId, cutoff);
             } catch (StorageUnavailableException exception) {
-                log.warn("Deleted account {} kept: its profile photo could not be removed", userId, exception.getCause());
+                log.warn("Deleted account {} kept: its photos could not be removed", userId, exception.getCause());
             } catch (RuntimeException exception) {
                 log.error("Deleted account {} could not be removed", userId, exception);
             }
@@ -54,9 +56,10 @@ public class AccountPurgeService {
     }
 
     private void purge(UUID userId, Instant cutoff) {
-        // The photo first: if the storage fails, the rows stay and the next run tries again. Removing a photo that
+        // The photos first: if the storage fails, the rows stay and the next run tries again. Removing a photo that
         // is not there is no error, so trying again is safe.
         profilePhotoStorage.delete(userId);
+        attachmentStorage.deleteAllOfUser(userId);
         transactionTemplate.executeWithoutResult(status -> {
             stepAttachmentRepository.purgeAllOfUser(userId);
             miniTaskRepository.purgeAllOfUser(userId);

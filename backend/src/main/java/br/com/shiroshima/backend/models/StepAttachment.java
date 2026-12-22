@@ -22,9 +22,9 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 
 /**
- * What a person attaches to a step to show how it was done: a text, a photo or a file (one table for the 3 kinds;
- * only texts for now). It belongs to the step's owner, kept here too so access checks and the account purge do not
- * go through the step, which may be deleted: attachments of a done step stay after the step is deleted.
+ * What a person attaches to a step to show how it was done: a text, a photo or a file (one table for the 3 kinds). It belongs to the step's owner, kept here too so access checks and the account purge do not
+ * go through the step, which may be deleted: attachments of a done step stay after the step is deleted. The bytes of a
+ * photo or file are not here but in the attachment storage (R2), under {@code storageKey}.
  */
 @Entity
 @Table(name = "step_attachments", indexes = {
@@ -60,6 +60,28 @@ public class StepAttachment {
     /** The text, as the person wrote it (spaces at the ends kept). Only for kind TEXT. */
     @Column(length = MAX_TEXT_LENGTH)
     private String text;
+
+    /**
+     * Where the bytes are in the attachment storage (photo: {@code <user id>/<random id>}, a JPEG and a thumbnail;
+     * file: {@code <user id>/files/<random id>}; services/StorageObjects). Only for kinds PHOTO and FILE.
+     */
+    @Column(length = 100)
+    private String storageKey;
+
+    /** Size of the saved photo in pixels (after it was scaled down). Only for kind PHOTO. */
+    private Integer width;
+    private Integer height;
+
+    /** Bytes taken in the storage (photo and thumbnail, or the file), for a future limit per account. */
+    private Long sizeBytes;
+
+    /** The name the person gave the file, cleaned (StepFileValidator). Only for kind FILE. */
+    @Column(length = 150)
+    private String fileName;
+
+    /** The type the file is served with, from its extension (never from the client). Only for kind FILE. */
+    @Column(length = 100)
+    private String contentType;
 
     @Column(nullable = false)
     private Instant createdAt;

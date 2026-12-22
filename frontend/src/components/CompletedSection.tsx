@@ -241,7 +241,7 @@ function CompletedStep({
           </span>
         </span>
         {photos[0] && (
-          <img src={photoUrl(photos[0].id)} alt="" loading="lazy" className="size-9 shrink-0 rounded object-cover ring-1 ring-border" />
+          <img src={photoUrl(photos[0].id, 'thumb')} alt="" loading="lazy" className="size-9 shrink-0 rounded object-cover ring-1 ring-border" />
         )}
       </button>
       <Button

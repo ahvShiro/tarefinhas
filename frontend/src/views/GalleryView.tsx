@@ -336,7 +336,7 @@ function GalleryCard({
       {attachment.kind === 'photo' ? (
         <>
           <img
-            src={photoUrl(attachment.id)}
+            src={photoUrl(attachment.id, 'thumb')}
             alt=""
             loading="lazy"
             className={cn(

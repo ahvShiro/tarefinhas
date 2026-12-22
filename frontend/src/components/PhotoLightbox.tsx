@@ -3,7 +3,7 @@ import { ChevronLeftIcon, ChevronRightIcon, DownloadIcon } from 'lucide-react'
 import { buttonVariants } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { cn } from '@/lib/utils'
-import { photoUrl } from '@/models/repositories/attachmentStore'
+import { photoDownloadUrl, photoUrl } from '@/models/repositories/attachmentStore'
 import type { TaskPhoto } from '@/models/stepAttachment'
 
 interface PhotoLightboxProps {
@@ -53,8 +53,7 @@ export function PhotoLightbox({ photos, index, title, onIndexChange, onClose }: 
             {hasNext && <ArrowButton side="right" onClick={() => onIndexChange(index + 1)} />}
           </div>
           <a
-            href={photoUrl(photo.id)}
-            download
+            href={photoDownloadUrl(photo.id)}
             className={buttonVariants({ variant: 'outline', size: 'sm', className: 'self-start' })}
           >
             <DownloadIcon />

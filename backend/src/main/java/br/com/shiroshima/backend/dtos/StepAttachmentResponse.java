@@ -15,6 +15,13 @@ public record StepAttachmentResponse(
         AttachmentKind kind,
         /** Only for texts. */
         String text,
+        /** Size of the photo in pixels. Only for photos. */
+        Integer width,
+        Integer height,
+        /** The file's name, size in bytes and type. Only for files. */
+        String name,
+        Long size,
+        String contentType,
         Instant createdAt,
         /** Null while the text was not edited. */
         Instant updatedAt,
@@ -50,6 +57,11 @@ public record StepAttachmentResponse(
                 attachment.getMiniTask().getId(),
                 attachment.getKind(),
                 attachment.getText(),
+                attachment.getWidth(),
+                attachment.getHeight(),
+                attachment.getFileName(),
+                attachment.getKind() == AttachmentKind.FILE ? attachment.getSizeBytes() : null,
+                attachment.getContentType(),
                 attachment.getCreatedAt(),
                 attachment.getUpdatedAt(),
                 archived);

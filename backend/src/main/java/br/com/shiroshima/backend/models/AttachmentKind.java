@@ -5,7 +5,7 @@ import java.util.Locale;
 import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonValue;
 
-/** What a step attachment is. JSON: "text", "photo", "file", as in the frontend. Only texts are saved by the API yet. */
+/** What a step attachment is. JSON: "text", "photo", "file", as in the frontend. */
 public enum AttachmentKind {
     TEXT,
     PHOTO,

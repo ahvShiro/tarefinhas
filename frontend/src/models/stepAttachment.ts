@@ -14,11 +14,17 @@ interface AttachmentBase {
   archived?: ArchivedStep
 }
 
-/** A photo of how the step was done. */
+/** A photo of how the step was done. The API keeps it as a JPEG of at most 2048 px, with a thumbnail. */
 export interface TaskPhoto extends AttachmentBase {
   kind: 'photo'
   contentType: string
+  /** Size of the saved photo in pixels. */
+  width: number
+  height: number
 }
+
+/** Which version of a photo to load: the photo itself, or its thumbnail (at most 480 px) for small previews. */
+export type PhotoSize = 'full' | 'thumb'
 
 /** A text about the step: how it was done, what was learned, a link. */
 export interface StepText extends AttachmentBase {
@@ -28,7 +34,7 @@ export interface StepText extends AttachmentBase {
   updatedAt?: string
 }
 
-/** A light file (PDF, document, sheet, short audio…). */
+/** A document (PDF, text, document, sheet, slides). */
 export interface StepFile extends AttachmentBase {
   kind: 'file'
   contentType: string
@@ -64,14 +70,14 @@ export interface GalleryEntry {
   archived: boolean
 }
 
-/** Largest photo the app sends. The dev server refuses more than this. */
+/** Largest photo the app sends. The API refuses more than this. */
 export const MAX_PHOTO_BYTES = 20 * 1024 * 1024
-/** Largest file the app sends. */
+/** Largest file the app sends. The API refuses more than this. */
 export const MAX_FILE_BYTES = 10 * 1024 * 1024
 export const MAX_TEXT_LENGTH = 5000
 
-/** What the "Arquivo" picker accepts. The dev server checks each one again by its first bytes. */
-export const FILE_EXTENSIONS = ['pdf', 'txt', 'md', 'csv', 'docx', 'xlsx', 'pptx', 'odt', 'ods', 'odp', 'mp3', 'm4a', 'ogg', 'wav'] as const
+/** What the "Arquivo" picker accepts. The API checks each one again by its first bytes (`StepFileValidator`). */
+export const FILE_EXTENSIONS = ['pdf', 'txt', 'md', 'csv', 'docx', 'xlsx', 'pptx', 'odt', 'ods', 'odp'] as const
 export const FILE_ACCEPT = FILE_EXTENSIONS.map((extension) => `.${extension}`).join(',')
 
 export function extensionOf(name: string): string {
@@ -84,7 +90,7 @@ export function isAcceptedFile(name: string): boolean {
 }
 
 /** Kind of a file, for its icon and how the viewer shows it. */
-export type FileFamily = 'pdf' | 'text' | 'document' | 'sheet' | 'slides' | 'audio'
+export type FileFamily = 'pdf' | 'text' | 'document' | 'sheet' | 'slides'
 
 export function fileFamilyOf(name: string): FileFamily {
   const extension = extensionOf(name)
@@ -92,7 +98,6 @@ export function fileFamilyOf(name: string): FileFamily {
   if (['txt', 'md', 'csv'].includes(extension)) return extension === 'csv' ? 'sheet' : 'text'
   if (['xlsx', 'ods'].includes(extension)) return 'sheet'
   if (['pptx', 'odp'].includes(extension)) return 'slides'
-  if (['mp3', 'm4a', 'ogg', 'wav'].includes(extension)) return 'audio'
   return 'document'
 }
 
@@ -103,7 +108,6 @@ export const FAMILY_LABELS: Record<FileFamily, string> = {
   document: 'Documento',
   sheet: 'Planilha',
   slides: 'Apresentação',
-  audio: 'Áudio',
 }
 
 /** Text files the viewer can show as text. */

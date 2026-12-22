@@ -31,6 +31,30 @@ public interface StepAttachmentRepository extends JpaRepository<StepAttachment, 
             """)
     int deleteAllOfMiniTask(@Param("miniTask") MiniTask miniTask, @Param("now") Instant now);
 
+    /** A photo or file whose bytes are still in the storage: its row id, its kind (PHOTO, FILE) and its key there. */
+    interface StoredAttachment {
+        UUID getId();
+
+        String getKind();
+
+        String getStorageKey();
+    }
+
+    /**
+     * Photos and files deleted (soft) before the cutoff whose bytes are still in the storage (native SQL:
+     * @SQLRestriction hides deleted rows). For the cleanup job, which removes the bytes and then the row.
+     */
+    @Query(value = """
+            select id as "id", kind as "kind", storage_key as "storageKey" from step_attachments
+            where storage_key is not null and deleted_at is not null and deleted_at < :cutoff
+            """, nativeQuery = true)
+    List<StoredAttachment> findStoredDeletedBefore(@Param("cutoff") Instant cutoff);
+
+    /** Removes for good a deleted (soft) attachment, after its bytes left the storage. */
+    @Modifying
+    @Query(value = "delete from step_attachments where id = :id and deleted_at is not null", nativeQuery = true)
+    int purgeDeleted(@Param("id") UUID id);
+
     /**
      * Removes for good every attachment of the user, deleted ones included (native SQL, no @SQLRestriction). Only for
      * an account being removed, before its miniTasks.

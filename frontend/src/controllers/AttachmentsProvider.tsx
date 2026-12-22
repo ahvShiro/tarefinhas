@@ -1,11 +1,8 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import {
-  PHOTOS_AND_FILES_AVAILABLE,
   AttachmentStoreError,
-  archiveStepAttachments,
   createText,
   deleteAttachment as removeAttachment,
-  dropStepAttachments,
   fetchAttachmentBlob,
   listAttachments,
   updateText,
@@ -96,7 +93,7 @@ export function AttachmentsProvider({ children }: { children: ReactNode }) {
         const saved = await uploadPhoto(miniTaskId, file)
         setAttachments((list) => [...list, saved])
       } catch (error) {
-        return { ok: false, message: messageOf(error) }
+        return { ok: false, message: `“${file.name}”: ${messageOf(error)}` }
       }
     }
     return { ok: true }
@@ -146,7 +143,7 @@ export function AttachmentsProvider({ children }: { children: ReactNode }) {
         const attachment = attachments.find((item) => item.id === attachmentId)
         if (!attachment) continue
         try {
-          await removeAttachment(attachment)
+          await removeAttachment(attachment.id)
           setAttachments((list) => list.filter((item) => item.id !== attachmentId))
         } catch (error) {
           return { ok: false, message: messageOf(error) }
@@ -162,33 +159,23 @@ export function AttachmentsProvider({ children }: { children: ReactNode }) {
     [deleteAttachments],
   )
 
-  // The API settles the texts by itself when it deletes the step. Only steps with photos or files call the dev
-  // server; the list on screen changes for all kinds.
+  // The API settles the attachments by itself when it deletes the step (those of a done step stay, the others go
+  // with it). Here only the list on screen follows, without waiting for the next load.
   const settleDeletedSteps = useCallback(
     async (steps: { miniTask: MiniTask; mainTask: MainTask }[]): Promise<AttachmentResult> => {
-      const withAttachments = new Set(attachments.map((item) => item.miniTaskId))
-      const withLocal = new Set(attachments.filter((item) => item.kind !== 'text').map((item) => item.miniTaskId))
       for (const { miniTask, mainTask } of steps) {
-        if (!withAttachments.has(miniTask.id)) continue
-        const local = withLocal.has(miniTask.id)
-        try {
-          if (miniTask.done) {
-            const archived = archivedStepOf(miniTask, mainTask)
-            if (local) await archiveStepAttachments(miniTask.id, archived)
-            setAttachments((list) =>
-              list.map((item) => (item.miniTaskId === miniTask.id ? { ...item, archived } : item)),
-            )
-          } else {
-            if (local) await dropStepAttachments(miniTask.id)
-            setAttachments((list) => list.filter((item) => item.miniTaskId !== miniTask.id))
-          }
-        } catch (error) {
-          return { ok: false, message: messageOf(error) }
+        if (miniTask.done) {
+          const archived = archivedStepOf(miniTask, mainTask)
+          setAttachments((list) =>
+            list.map((item) => (item.miniTaskId === miniTask.id ? { ...item, archived } : item)),
+          )
+        } else {
+          setAttachments((list) => list.filter((item) => item.miniTaskId !== miniTask.id))
         }
       }
       return { ok: true }
     },
-    [attachments],
+    [],
   )
 
   const downloadAttachments = useCallback(
@@ -196,7 +183,7 @@ export function AttachmentsProvider({ children }: { children: ReactNode }) {
       try {
         const contents = await Promise.all(
           files.map(async ({ attachment, fileName, date }) => {
-            const blob = attachment.kind === 'text' ? textFile(attachment.text) : await fetchAttachmentBlob(attachment.id)
+            const blob = attachment.kind === 'text' ? textFile(attachment.text) : await fetchAttachmentBlob(attachment)
             return { name: fileName, date, data: new Uint8Array(await blob.arrayBuffer()) }
           }),
         )
@@ -211,7 +198,6 @@ export function AttachmentsProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<AttachmentsContextValue>(
     () => ({
-      photosAndFilesAvailable: PHOTOS_AND_FILES_AVAILABLE,
       loading,
       loadError,
       attachments,

@@ -48,14 +48,13 @@ function HiddenPicker({
 }
 
 /**
- * "Anexar": a photo, a text or a light file (PDF, document, sheet, short audio). `compact` shows only the icon
+ * "Anexar": a photo, a text or a document (PDF, text, document, sheet, slides). `compact` shows only the icon
  * (narrow lists).
  */
 export function AttachButton({ state, compact = false }: { state: StepAttachmentsState; compact?: boolean }) {
   const photoInput = useRef<HTMLInputElement>(null)
   const fileInput = useRef<HTMLInputElement>(null)
   const [writing, setWriting] = useState(false)
-  const allKinds = state.photosAndFilesAvailable
 
   return (
     <>
@@ -69,7 +68,7 @@ export function AttachButton({ state, compact = false }: { state: StepAttachment
             size={compact ? 'icon-sm' : 'sm'}
             disabled={state.sending || state.loading}
             aria-label={compact ? `Anexar ao passo “${state.miniTask.text}”` : undefined}
-            title={compact ? (state.sending ? 'Enviando…' : allKinds ? 'Anexar foto, texto ou arquivo' : 'Anexar texto') : undefined}
+            title={compact ? (state.sending ? 'Enviando…' : 'Anexar foto, texto ou arquivo') : undefined}
           >
             {state.sending ? <Loader2Icon className="animate-spin" /> : <PaperclipIcon />}
             {!compact && (state.sending ? 'Enviando…' : 'Anexar')}
@@ -78,25 +77,21 @@ export function AttachButton({ state, compact = false }: { state: StepAttachment
         </DropdownMenu.Trigger>
         <DropdownMenu.Portal>
           <DropdownMenu.Content className={CONTENT_CLASS} align="end" sideOffset={4}>
-            {allKinds && (
-              <DropdownMenu.Item className={ITEM_CLASS} onSelect={() => photoInput.current?.click()}>
-                <ImagePlusIcon />
-                Foto
-              </DropdownMenu.Item>
-            )}
+            <DropdownMenu.Item className={ITEM_CLASS} onSelect={() => photoInput.current?.click()}>
+              <ImagePlusIcon />
+              Foto
+            </DropdownMenu.Item>
             <DropdownMenu.Item className={ITEM_CLASS} onSelect={() => setWriting(true)}>
               <StickyNoteIcon />
               Texto
             </DropdownMenu.Item>
-            {allKinds && (
-              <DropdownMenu.Item className={ITEM_CLASS} onSelect={() => fileInput.current?.click()}>
-                <FilePlusIcon />
-                <span className="flex flex-col">
-                  Arquivo
-                  <span className="text-[11px] text-muted-foreground">PDF, documento, planilha, áudio · até 10 MB</span>
-                </span>
-              </DropdownMenu.Item>
-            )}
+            <DropdownMenu.Item className={ITEM_CLASS} onSelect={() => fileInput.current?.click()}>
+              <FilePlusIcon />
+              <span className="flex flex-col">
+                Arquivo
+                <span className="text-[11px] text-muted-foreground">PDF, documento, planilha, apresentação · até 10 MB</span>
+              </span>
+            </DropdownMenu.Item>
           </DropdownMenu.Content>
         </DropdownMenu.Portal>
       </DropdownMenu.Root>
@@ -113,7 +108,6 @@ export function AttachButton({ state, compact = false }: { state: StepAttachment
 /** "Enviar foto": picks one or more images from the computer (the photo suggestion after a step is done). */
 export function SendPhotoButton({ state }: { state: StepAttachmentsState }) {
   const inputRef = useRef<HTMLInputElement>(null)
-  if (!state.photosAndFilesAvailable) return null
   return (
     <>
       <HiddenPicker inputRef={inputRef} accept={PHOTO_ACCEPT} onFiles={(files) => void state.sendPhotos(files)} />
@@ -192,9 +186,7 @@ export function StepAttachmentList({ state }: { state: StepAttachmentsState }) {
       {state.loadError && <p className="text-xs text-destructive">{state.loadError}</p>}
       {empty && (
         <p className="text-sm text-muted-foreground">
-          {state.photosAndFilesAvailable
-            ? 'Nada anexado ainda. Use “Anexar”, no topo, para enviar uma foto, um texto ou um arquivo.'
-            : 'Nada anexado ainda. Use “Anexar”, no topo, para escrever um texto.'}
+          Nada anexado ainda. Use “Anexar”, no topo, para enviar uma foto, um texto ou um arquivo.
         </p>
       )}
 
@@ -209,7 +201,7 @@ export function StepAttachmentList({ state }: { state: StepAttachmentsState }) {
                 className="block w-full cursor-zoom-in rounded-md outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
               >
                 <img
-                  src={photoUrl(photo.id)}
+                  src={photoUrl(photo.id, 'thumb')}
                   alt={`Foto do passo “${miniTask.text}”`}
                   loading="lazy"
                   className="aspect-square w-full rounded-md border object-cover transition-[filter] hover:brightness-90"
@@ -269,7 +261,6 @@ export function StepAttachmentList({ state }: { state: StepAttachmentsState }) {
               </span>
               <a
                 href={attachmentFileUrl(file.id)}
-                download={file.name}
                 aria-label={`Baixar “${file.name}”`}
                 title="Baixar"
                 className="grid size-7 place-content-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground [&_svg]:size-4"
@@ -323,7 +314,7 @@ export function StepAttachmentStrip({ state }: { state: StepAttachmentsState }) 
     <ul className="flex flex-wrap items-center gap-1" aria-label="Anexos do passo">
       {photos.slice(0, STRIP_MAX).map((photo) => (
         <li key={photo.id}>
-          <img src={photoUrl(photo.id)} alt="" loading="lazy" className="size-8 rounded object-cover ring-1 ring-border" />
+          <img src={photoUrl(photo.id, 'thumb')} alt="" loading="lazy" className="size-8 rounded object-cover ring-1 ring-border" />
         </li>
       ))}
       {extra > 0 && <li className="text-xs text-muted-foreground">+{extra}</li>}

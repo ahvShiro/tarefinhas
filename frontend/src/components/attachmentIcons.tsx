@@ -1,6 +1,5 @@
 import {
   FileIcon,
-  FileMusicIcon,
   FileSpreadsheetIcon,
   FileTextIcon,
   ImageIcon,
@@ -16,7 +15,6 @@ const FAMILY_ICONS: Record<FileFamily, typeof FileIcon> = {
   document: FileIcon,
   sheet: FileSpreadsheetIcon,
   slides: PresentationIcon,
-  audio: FileMusicIcon,
 }
 
 /** The icon of a file, by its kind (from the name). */

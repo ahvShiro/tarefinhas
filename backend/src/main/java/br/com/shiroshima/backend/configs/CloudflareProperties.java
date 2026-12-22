@@ -20,4 +20,6 @@ public class CloudflareProperties {
     private String secretKey;
     /** Bucket of the profile photos. Private: the photos are served by the API, which checks the token. */
     private String profilePhotosBucket;
+    /** Bucket of the step photos. Private: the photos are served by the API, which checks the token. */
+    private String attachmentsBucket;
 }

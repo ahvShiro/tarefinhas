@@ -142,7 +142,7 @@ function WeekBody({
                   className="aspect-square overflow-hidden rounded-md ring-1 ring-foreground/10"
                   title={entry.miniTask.text}
                 >
-                  <img src={photoUrl(entry.attachment.id)} alt={entry.miniTask.text} className="size-full object-cover" loading="lazy" />
+                  <img src={photoUrl(entry.attachment.id, 'thumb')} alt={entry.miniTask.text} className="size-full object-cover" loading="lazy" />
                 </button>
               ))}
             </div>
@@ -163,7 +163,7 @@ function WeekBody({
                 ) : null}
               </div>
               {entry.attachment.kind === 'file' && (
-                <a href={attachmentFileUrl(entry.attachment.id)} download className="shrink-0 text-muted-foreground hover:text-foreground [&_svg]:size-4" aria-label="Baixar arquivo">
+                <a href={attachmentFileUrl(entry.attachment.id)} className="shrink-0 text-muted-foreground hover:text-foreground [&_svg]:size-4" aria-label="Baixar arquivo">
                   <DownloadIcon />
                 </a>
               )}

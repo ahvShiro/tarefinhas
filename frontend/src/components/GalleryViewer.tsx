@@ -17,7 +17,7 @@ import { useToast } from '@/controllers/useToast'
 import { downloadBlob, textFile } from '@/lib/download'
 import { cn } from '@/lib/utils'
 import type { MiniTask } from '@/models/miniTask'
-import { attachmentFileUrl, fetchAttachmentBlob, photoUrl } from '@/models/repositories/attachmentStore'
+import { attachmentFileUrl, fetchAttachmentBlob, photoDownloadUrl, photoUrl } from '@/models/repositories/attachmentStore'
 import {
   FAMILY_LABELS,
   KIND_LABELS,
@@ -73,8 +73,8 @@ export function GalleryViewer({
   const next = index >= 0 && index < carousel.length - 1 ? carousel[index + 1] : undefined
 
   function handleKeyDown(event: KeyboardEvent) {
-    // Arrows move the cursor inside a field or the audio player.
-    if (event.target instanceof HTMLElement && event.target.closest('textarea, input, audio')) return
+    // Arrows move the cursor inside a field.
+    if (event.target instanceof HTMLElement && event.target.closest('textarea, input')) return
     if (event.key === 'ArrowLeft' && previous) {
       event.preventDefault()
       onSelect(previous.attachment.id)
@@ -178,7 +178,7 @@ export function GalleryViewer({
                           )}
                         >
                           {item.attachment.kind === 'photo' ? (
-                            <img src={photoUrl(item.attachment.id)} alt="" className="size-full object-cover" />
+                            <img src={photoUrl(item.attachment.id, 'thumb')} alt="" className="size-full object-cover" />
                           ) : (
                             <span
                               className="grid size-full place-content-center text-foreground/70 [&_svg]:size-6"
@@ -237,9 +237,9 @@ export function GalleryViewer({
                   </Button>
                 </>
               ) : (
+                // The API sends both as downloads (another origin: the `download` attribute would be ignored).
                 <a
-                  href={attachmentFileUrl(attachment.id)}
-                  download={downloadNameOf(entry)}
+                  href={attachment.kind === 'photo' ? photoDownloadUrl(attachment.id) : attachmentFileUrl(attachment.id)}
                   className={buttonVariants({ variant: 'outline', size: 'sm' })}
                 >
                   <DownloadIcon />
@@ -309,7 +309,7 @@ export function GalleryViewer({
 const TEXT_PREVIEW_LIMIT = 20_000
 
 /**
- * A file, large: a PDF opens in the browser's own viewer, an audio plays, a text file shows its text. Other files
+ * A file, large: a PDF opens in the browser's own viewer, a text file shows its text. Other files
  * (documents, sheets, slides) show their icon and need to be downloaded.
  */
 function FilePreview({ file, color }: { file: StepFile; color: string }) {
@@ -323,7 +323,7 @@ function FilePreview({ file, color }: { file: StepFile; color: string }) {
     if (family !== 'pdf' && !plainText) return
     let cancelled = false
     let url: string | null = null
-    fetchAttachmentBlob(file.id)
+    fetchAttachmentBlob({ id: file.id, kind: 'file' })
       .then(async (blob) => {
         if (cancelled) return
         if (family === 'pdf') {
@@ -361,11 +361,7 @@ function FilePreview({ file, color }: { file: StepFile; color: string }) {
   return (
     <div className="flex w-full max-w-3xl flex-col gap-3 rounded-2xl bg-card p-4 pt-12 shadow-sm">
       {header}
-      {family === 'audio' ? (
-        <audio controls preload="metadata" src={attachmentFileUrl(file.id)} className="w-full">
-          Seu navegador não toca este áudio. Baixe o arquivo para ouvir.
-        </audio>
-      ) : family === 'pdf' ? (
+      {family === 'pdf' ? (
         pdfUrl ? (
           <iframe title={`PDF: ${file.name}`} src={pdfUrl} className="h-[50dvh] w-full rounded-lg border md:h-[55dvh]" />
         ) : (
