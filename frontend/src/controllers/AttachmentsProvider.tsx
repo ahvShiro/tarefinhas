@@ -102,7 +102,7 @@ export function AttachmentsProvider({ children }: { children: ReactNode }) {
   const uploadFiles = useCallback(async (miniTaskId: string, files: File[]): Promise<AttachmentResult> => {
     for (const file of files) {
       if (!isAcceptedFile(file.name)) return { ok: false, message: `“${file.name}”: esse tipo de arquivo não é aceito.` }
-      if (file.size > MAX_FILE_BYTES) return { ok: false, message: `“${file.name}” passa de 10 MB.` }
+      if (file.size > MAX_FILE_BYTES) return { ok: false, message: `“${file.name}” passa de 25 MB.` }
       if (file.size === 0) return { ok: false, message: `“${file.name}” está vazio.` }
       try {
         const saved = await uploadFile(miniTaskId, file)

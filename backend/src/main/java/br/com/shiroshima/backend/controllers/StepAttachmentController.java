@@ -87,7 +87,7 @@ public class StepAttachmentController {
     }
 
     /**
-     * multipart/form-data with the document in "file" (PDF, .txt, .md, .csv, Office or OpenDocument, up to 10 MB),
+     * multipart/form-data with the document in "file" (PDF, .txt, .md, .csv, Office or OpenDocument, up to 25 MB),
      * kept as it came.
      */
     @PostMapping(path = "/mini-tasks/{id}/attachments/files", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)

@@ -27,8 +27,8 @@ import lombok.extern.slf4j.Slf4j;
 public class ApiExceptionHandler {
 
     /**
-     * The file is over spring.servlet.multipart.max-file-size (the limit of the step photos). The profile photo and
-     * the step files have smaller limits, checked by their services; their messages here too, so the answer does not
+     * The file is over spring.servlet.multipart.max-file-size (the limit of the step files). The step photos and the
+     * profile photo have smaller limits, checked by their services; their messages here too, so the answer does not
      * depend on how big the file was.
      */
     @ExceptionHandler(MaxUploadSizeExceededException.class)

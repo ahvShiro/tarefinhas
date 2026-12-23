@@ -73,7 +73,7 @@ export interface GalleryEntry {
 /** Largest photo the app sends. The API refuses more than this. */
 export const MAX_PHOTO_BYTES = 20 * 1024 * 1024
 /** Largest file the app sends. The API refuses more than this. */
-export const MAX_FILE_BYTES = 10 * 1024 * 1024
+export const MAX_FILE_BYTES = 25 * 1024 * 1024
 export const MAX_TEXT_LENGTH = 5000
 
 /** What the "Arquivo" picker accepts. The API checks each one again by its first bytes (`StepFileValidator`). */

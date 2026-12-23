@@ -89,7 +89,7 @@ export function AttachButton({ state, compact = false }: { state: StepAttachment
               <FilePlusIcon />
               <span className="flex flex-col">
                 Arquivo
-                <span className="text-[11px] text-muted-foreground">PDF, documento, planilha, apresentação · até 10 MB</span>
+                <span className="text-[11px] text-muted-foreground">PDF, documento, planilha, apresentação · até 25 MB</span>
               </span>
             </DropdownMenu.Item>
           </DropdownMenu.Content>

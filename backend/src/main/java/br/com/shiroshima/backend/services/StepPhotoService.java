@@ -35,7 +35,7 @@ import lombok.extern.slf4j.Slf4j;
 @RequiredArgsConstructor
 public class StepPhotoService {
 
-    /** Same as {@code spring.servlet.multipart.max-file-size}, and as the check in the frontend. */
+    /** Same as the check in the frontend. Smaller than {@code spring.servlet.multipart.max-file-size} (step files). */
     public static final long MAX_FILE_BYTES = 20L * 1024 * 1024;
     public static final String TOO_BIG_MESSAGE = "A foto é grande demais. Use uma de até 20 MB.";
     private static final String JPEG = "image/jpeg";
