@@ -11,6 +11,7 @@ import br.com.shiroshima.backend.configs.AccountDeletionProperties;
 import br.com.shiroshima.backend.exceptions.StorageUnavailableException;
 import br.com.shiroshima.backend.repositories.AttachmentStorage;
 import br.com.shiroshima.backend.repositories.MainTaskRepository;
+import br.com.shiroshima.backend.repositories.MiniTaskEventRepository;
 import br.com.shiroshima.backend.repositories.MiniTaskRepository;
 import br.com.shiroshima.backend.repositories.ProfilePhotoStorage;
 import br.com.shiroshima.backend.repositories.StepAttachmentRepository;
@@ -21,8 +22,8 @@ import lombok.extern.slf4j.Slf4j;
 
 /**
  * Removes for good the accounts deleted more than the grace period ago: the profile photo and the step photos and
- * files in the storage, then the step attachments, the task templates, the steps, the tasks (deleted ones too) and the
- * user, in one transaction per account. Runs every purge interval.
+ * files in the storage, then the step attachments, the task templates, the bank history, the steps, the tasks
+ * (deleted ones too) and the user, in one transaction per account. Runs every purge interval.
  * An account that fails (the storage did not answer) stays and is tried again on the next run. The log has only ids,
  * never e-mails.
  */
@@ -34,6 +35,7 @@ public class AccountPurgeService {
     private final UserRepository userRepository;
     private final MainTaskRepository mainTaskRepository;
     private final MiniTaskRepository miniTaskRepository;
+    private final MiniTaskEventRepository miniTaskEventRepository;
     private final StepAttachmentRepository stepAttachmentRepository;
     private final TaskTemplateRepository taskTemplateRepository;
     private final ProfilePhotoStorage profilePhotoStorage;
@@ -66,6 +68,7 @@ public class AccountPurgeService {
             stepAttachmentRepository.purgeAllOfUser(userId);
             taskTemplateRepository.purgeStepsOfUser(userId);
             taskTemplateRepository.purgeAllOfUser(userId);
+            miniTaskEventRepository.purgeAllOfUser(userId);
             miniTaskRepository.purgeAllOfUser(userId);
             mainTaskRepository.purgeAllOfUser(userId);
             userRepository.purge(userId, cutoff);

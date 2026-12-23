@@ -28,7 +28,7 @@ interface ApiMiniTask {
   createdAt: string
 }
 
-interface ApiMiniTaskGroup {
+export interface ApiMiniTaskGroup {
   mainTask: ApiMainTask
   miniTasks: ApiMiniTask[]
 }
@@ -60,7 +60,8 @@ function toMiniTask(mainTaskId: string, api: ApiMiniTask): MiniTask {
   }
 }
 
-function toSnapshot(groups: ApiMiniTaskGroup[]): TaskSnapshot {
+/** API groups as the models: MainTasks and their miniTasks. Also used by the bank history. */
+export function toSnapshot(groups: ApiMiniTaskGroup[]): TaskSnapshot {
   return {
     mainTasks: groups.map((group) => toMainTask(group.mainTask)),
     miniTasks: groups.flatMap((group) => group.miniTasks.map((miniTask) => toMiniTask(group.mainTask.id, miniTask))),

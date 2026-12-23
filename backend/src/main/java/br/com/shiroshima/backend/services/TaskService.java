@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 
 import org.springframework.stereotype.Service;
@@ -25,6 +26,7 @@ import br.com.shiroshima.backend.models.ColorPalette;
 import br.com.shiroshima.backend.models.Effort;
 import br.com.shiroshima.backend.models.MainTask;
 import br.com.shiroshima.backend.models.MiniTask;
+import br.com.shiroshima.backend.models.MiniTaskEventType;
 import br.com.shiroshima.backend.models.User;
 import br.com.shiroshima.backend.repositories.MainTaskRepository;
 import br.com.shiroshima.backend.repositories.MiniTaskRepository;
@@ -40,6 +42,7 @@ public class TaskService {
     private final MiniTaskRepository miniTaskRepository;
     private final StepAttachmentRepository stepAttachmentRepository;
     private final UserService userService;
+    private final MiniTaskEventRecorder miniTaskEventRecorder;
 
     /** The signed-in user's miniTasks grouped by MainTask. Keeps the query order (oldest MainTask first, steps in order). */
     public List<MiniTaskGroupResponse> listMiniTaskGroups() {
@@ -82,6 +85,7 @@ public class TaskService {
             miniTasks.add(miniTask);
         }
         miniTaskRepository.saveAll(miniTasks);
+        miniTaskEventRecorder.recordAll(miniTasks, MiniTaskEventType.CREATED, now);
 
         return new MiniTaskGroupResponse(
                 MainTaskSummary.from(mainTask),
@@ -98,8 +102,12 @@ public class TaskService {
         miniTask.setText(request.text().trim());
         miniTask.setPosition(miniTaskRepository.findMaxPosition(mainTask) + 1);
         applySchedule(miniTask, request.scheduledDate(), parseTime(request.scheduledTime()));
-        miniTask.setCreatedAt(Instant.now());
-        return MiniTaskSummary.from(miniTaskRepository.save(miniTask));
+        Instant now = Instant.now();
+        miniTask.setCreatedAt(now);
+        miniTaskRepository.save(miniTask);
+        // "Copiar para" a day: the step is born on it, so CREATED already carries the day.
+        miniTaskEventRecorder.record(miniTask, MiniTaskEventType.CREATED, now);
+        return MiniTaskSummary.from(miniTask);
     }
 
     /** "Editar tarefa": changes only the fields in the body (see UpdateMainTaskRequest). */
@@ -120,10 +128,13 @@ public class TaskService {
     @Transactional
     public MiniTaskSummary updateMiniTask(UUID miniTaskId, UpdateMiniTaskRequest request) {
         MiniTask miniTask = fetchOwnMiniTask(miniTaskId);
+        Instant now = Instant.now();
+        LocalDate dayBefore = miniTask.getScheduledDate();
+        boolean doneBefore = miniTask.isDone();
         if (request.getText() != null) miniTask.setText(request.getText().trim());
         if (request.getDone() != null && request.getDone() != miniTask.isDone()) {
             miniTask.setDone(request.getDone());
-            miniTask.setDoneAt(request.getDone() ? Instant.now() : null);
+            miniTask.setDoneAt(request.getDone() ? now : null);
         }
         if (request.getInProgress() != null) miniTask.setInProgress(request.getInProgress());
 
@@ -132,7 +143,24 @@ public class TaskService {
         // Back to the bank without a time in the body: the old time goes too.
         if (date == null && !request.hasScheduledTime()) time = null;
         applySchedule(miniTask, date, time);
+        recordWhereItWent(miniTask, dayBefore, doneBefore, now);
         return MiniTaskSummary.from(miniTask);
+    }
+
+    /**
+     * Bank history: one event when the step was checked or unchecked, or moved to another day or back to the bank.
+     * Only the time, the text or "in progress" changing writes nothing (it stays where it was). The event keeps the
+     * final state, so one request that moves and checks at once is still told right.
+     */
+    private void recordWhereItWent(MiniTask miniTask, LocalDate dayBefore, boolean doneBefore, Instant now) {
+        if (miniTask.isDone() != doneBefore) {
+            miniTaskEventRecorder.record(miniTask,
+                    miniTask.isDone() ? MiniTaskEventType.DONE : MiniTaskEventType.UNDONE, now);
+        } else if (!Objects.equals(dayBefore, miniTask.getScheduledDate())) {
+            miniTaskEventRecorder.record(miniTask,
+                    miniTask.getScheduledDate() == null ? MiniTaskEventType.UNSCHEDULED : MiniTaskEventType.SCHEDULED,
+                    now);
+        }
     }
 
     /**
@@ -147,6 +175,7 @@ public class TaskService {
         Instant now = Instant.now();
         if (!miniTask.isDone()) stepAttachmentRepository.deleteAllOfMiniTask(miniTask, now);
         miniTask.setDeletedAt(now);
+        miniTaskEventRecorder.record(miniTask, MiniTaskEventType.DELETED, now);
         if (isLastStep) mainTask.setDeletedAt(now);
     }
 
@@ -160,6 +189,8 @@ public class TaskService {
         MainTask mainTask = fetchOwnMainTask(mainTaskId);
         Instant now = Instant.now();
         stepAttachmentRepository.deleteAllOfStepsNotDone(mainTask, now);
+        // Before the steps are deleted: the events read their state as it is.
+        miniTaskEventRecorder.recordDeletedOfMainTask(mainTask, now);
         miniTaskRepository.deleteAllOfMainTask(mainTask, now);
         mainTask.setDeletedAt(now);
     }
